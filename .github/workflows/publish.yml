@@ -1,0 +1,78 @@
+name: YueJie Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, e.g. v1.0.0
+        required: true
+permissions:
+  contents: write
+jobs:
+  source:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Publish tagged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "versionName = \"$version\"" app/build.gradle.kts
+          awk -v v="$version" '/^## / { if (show) exit; show=($2==v); next } show' CHANGELOG.md > notes
+          test -s notes
+          echo '仅在附件出现签名 APK 和 SHA256SUMS 后才提供安装包。' >> notes
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "阅界 $GITHUB_REF_NAME" --notes-file notes
+  binaries:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version-file: .github/.java-version
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2"'
+      - run: ./gradlew spotlessCheck testDebugUnitTest verifySqlDelightMigration --max-workers=2
+      - name: Sign and verify all architectures
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyAlias: ${{ secrets.ALIAS }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+          storeFile: ${{ runner.temp }}/release.jks
+          YUEJIE_GITHUB_RELEASE: 'true'
+        run: |
+          set -euo pipefail
+          : "${SIGNING_KEY:?}" "${storePassword:?}" "${keyAlias:?}" "${keyPassword:?}"
+          umask 077
+          trap 'unlink "$storeFile"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$storeFile"
+          unset SIGNING_KEY
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          cd app/build/outputs/apk/release
+          for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
+            "$signer" verify "YueJie-${TAG#v}-release-$abi.apk"
+          done
+          sha256sum YueJie-*.apk > SHA256SUMS
+      - name: Attach binaries without replacing existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd app/build/outputs/apk/release
+          gh release upload "$TAG" YueJie-*.apk SHA256SUMS

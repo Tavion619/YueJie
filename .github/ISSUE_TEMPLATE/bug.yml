@@ -1,0 +1,18 @@
+name: 故障与 Komga 同步反馈
+description: 报告阅界显示、阅读、连接或同步问题
+title: '[反馈] '
+body:
+  - type: markdown
+    attributes:
+      value: 请遮盖服务器地址、账号、密码和令牌，不要上传备份或完整日志。
+  - type: input
+    attributes:
+      label: 阅界版本、Android 版本、机型和 Komga 版本（如适用）
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 复现步骤、预期与实际结果
+      description: 同步问题注明手动或自动、是否使用反向代理；闪烁问题注明主题和动画倍率。
+    validations:
+      required: true

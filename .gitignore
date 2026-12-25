@@ -11,6 +11,12 @@ build
 
 # Configuration files
 keystore.properties
+*.keystore
+*.jks
+*.p12
+/app/google-services.json
+.env
+.env.*
 local.properties
 
 # macOS specific files

@@ -36,10 +36,11 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        // YueJie has its own install and update lineage, separate from upstream Mihon.
+        applicationId = "io.github.tavion619.yuejie"
 
-        versionCode = 40
-        versionName = "0.21.3"
+        versionCode = 41
+        versionName = "1.0.0"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -47,9 +48,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
+    if (System.getenv("YUEJIE_GITHUB_RELEASE").toBoolean()) {
         signingConfigs {
-            named("debug") {
+            create("yuejieRelease") {
                 storeFile = file(System.getenv("storeFile"))
                 storePassword = System.getenv("storePassword")
                 keyAlias = System.getenv("keyAlias")
@@ -60,7 +61,7 @@ android {
         val keystoreProperties = FileInputStream(keystorePropertiesFile).use { Properties().apply { load(it) } }
 
         signingConfigs {
-            named("debug") {
+            create("yuejieRelease") {
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
@@ -78,7 +79,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
 
-            signingConfig = debug.signingConfig
+            signingConfig = signingConfigs.findByName("yuejieRelease")
 
             isProfileable = true
 
@@ -90,6 +91,7 @@ android {
         // R8-optimized build that installs over the debug package (keeps app data / login).
         create("fast") {
             initWith(release)
+            signingConfig = debug.signingConfig
 
             isDebuggable = false
             applicationIdSuffix = ".dev"
@@ -463,7 +465,7 @@ androidComponents {
         it.packaging.resources.excludes.add("META-INF/*.version")
     }
 
-    // Standardised APK naming: mihon-komga-<versionName>-<buildType>-<abi|universal>.apk
+    // Standardised APK naming: YueJie-<versionName>-<buildType>-<abi|universal>.apk
     onVariants { variant ->
         val buildType = variant.buildType
         variant.outputs.forEach { output ->
@@ -472,7 +474,7 @@ androidComponents {
                 .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier
                 ?: "universal"
-            output.outputFileName.set("mihon-komga-$version-$buildType-$abi.apk")
+            output.outputFileName.set("YueJie-$version-$buildType-$abi.apk")
         }
     }
 }
