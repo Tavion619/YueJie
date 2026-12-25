@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 internal fun LibraryCompactGrid(
@@ -37,6 +39,12 @@ internal fun LibraryCompactGrid(
             MangaCompactGridItem(
                 isSelected = manga.id in selection,
                 title = manga.title.takeIf { showTitle },
+                subtitle = buildString {
+                    append(stringResource(MR.strings.library_chapter_count, libraryItem.libraryManga.totalChapters))
+                    if (libraryItem.sourceName.isNotBlank()) {
+                        append(" · ${libraryItem.sourceName.replaceFirstChar { it.uppercase() }}")
+                    }
+                },
                 coverData = MangaCover(
                     mangaId = manga.id,
                     sourceId = manga.source,
@@ -44,15 +52,10 @@ internal fun LibraryCompactGrid(
                     url = manga.thumbnailUrl,
                     lastModified = manga.coverLastModified,
                 ),
-                coverBadgeStart = {
+                coverBadgeStart = null,
+                coverBadgeEnd = {
                     DownloadsBadge(count = libraryItem.badges.downloadCount)
                     UnreadBadge(count = libraryItem.badges.unreadCount)
-                },
-                coverBadgeEnd = {
-                    LanguageBadge(
-                        isLocal = libraryItem.badges.isLocal,
-                        sourceLanguage = libraryItem.badges.sourceLanguage,
-                    )
                 },
                 onLongClick = { onLongClick(libraryItem.libraryManga) },
                 onClick = { onClick(libraryItem.libraryManga) },

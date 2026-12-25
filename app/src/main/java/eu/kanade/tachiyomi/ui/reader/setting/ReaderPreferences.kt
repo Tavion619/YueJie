@@ -187,14 +187,13 @@ class ReaderPreferences(
         TappingInvertMode.NONE,
     )
 
-    val showNavigationOverlayNewUser: Preference<Boolean> = preferenceStore.getBoolean(
-        "reader_navigation_overlay_new_user",
-        true,
-    )
-
-    val showNavigationOverlayOnStart: Preference<Boolean> = preferenceStore.getBoolean(
+    /**
+     * Show the tap-zone guide once after the user switches the reading mode inside the reader.
+     * The storage key keeps its historical name so an existing choice is preserved.
+     */
+    val showNavigationOverlayOnModeChange: Preference<Boolean> = preferenceStore.getBoolean(
         "reader_navigation_overlay_on_start",
-        false,
+        true,
     )
 
     // endregion

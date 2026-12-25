@@ -5,7 +5,8 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.komga.KomgaServerStore
+import eu.kanade.tachiyomi.source.komga.KomgaSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,6 @@ import mihon.core.metro.AppCoroutineScope
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.source.local.LocalSource
 import java.util.concurrent.ConcurrentHashMap
 
 @Inject
@@ -27,10 +27,9 @@ import java.util.concurrent.ConcurrentHashMap
 @ContributesBinding(AppScope::class)
 class AndroidSourceManager(
     @AppCoroutineScope private val scope: CoroutineScope,
-    private val extensionManager: ExtensionManager,
     private val sourceRepository: StubSourceRepository,
-    private val localSource: LocalSource,
     private val downloadManager: Lazy<DownloadManager>,
+    private val komgaServerStore: KomgaServerStore,
 ) : SourceManager {
 
     /**
@@ -46,19 +45,16 @@ class AndroidSourceManager(
 
     init {
         scope.launch {
-            extensionManager.loadedExtensionsFlow
-                .collectLatest { extensions ->
-                    val mutableMap = ConcurrentHashMap<Long, Source>(
-                        mapOf(LocalSource.ID to localSource),
-                    )
-                    extensions.forEach { extension ->
-                        extension.sources.forEach {
-                            mutableMap[it.id] = it
-                            registerStubSource(StubSource.from(it))
-                        }
-                    }
-                    sourcesMapFlow.value = mutableMap
+            komgaServerStore.servers.collectLatest { servers ->
+                val mutableMap = ConcurrentHashMap<Long, Source>()
+                // Built-in Komga sources, one per configured server.
+                servers.forEach { server ->
+                    val source = KomgaSource(server)
+                    mutableMap[source.id] = source
+                    registerStubSource(StubSource.from(source))
                 }
+                sourcesMapFlow.value = mutableMap
+            }
         }
 
         scope.launch {
@@ -112,10 +108,6 @@ class AndroidSourceManager(
 
     private suspend fun createStubSource(id: Long): StubSource {
         sourceRepository.getStubSource(id)?.let {
-            return it
-        }
-        extensionManager.getSourceData(id)?.let {
-            registerStubSource(it)
             return it
         }
         return StubSource(id = id, lang = "", name = "")

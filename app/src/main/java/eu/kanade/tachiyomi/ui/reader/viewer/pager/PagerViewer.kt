@@ -141,8 +141,11 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         }
 
         config.navigationModeChangedListener = {
-            val showOnStart = config.navigationOverlayOnStart || config.forceNavigationOverlay
-            activity.binding.navigationOverlay.setNavigation(config.navigator, showOnStart)
+            val overlay = activity.binding.navigationOverlay
+            overlay.setNavigation(config.navigator)
+            if (activity.consumeNavigationOverlayPrompt() && config.showNavigationOverlay) {
+                overlay.show()
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 import com.android.build.api.variant.ApplicationVariant
 import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.variant.FilterConfiguration
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import mihon.gradle.Config
 import mihon.gradle.getCurrentTime
@@ -37,7 +38,7 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 39
+        versionCode = 40
         versionName = "0.21.3"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
@@ -85,6 +86,16 @@ android {
         }
 
         val commonMatchingFallbacks = listOf(release.name)
+
+        // R8-optimized build that installs over the debug package (keeps app data / login).
+        create("fast") {
+            initWith(release)
+
+            isDebuggable = false
+            applicationIdSuffix = ".dev"
+
+            matchingFallbacks.addAll(commonMatchingFallbacks)
+        }
 
         create("foss") {
             initWith(release)
@@ -231,6 +242,10 @@ dependencies {
     implementation(libs.androidx.compose.uiUtil)
     implementation(libs.androidx.navigationEvent)
 
+    // Haze liquid glass
+    implementation(libs.haze)
+    implementation(libs.hazeGlass)
+
     implementation(libs.androidx.interpolator)
 
     implementation(libs.androidx.paging.runtime)
@@ -359,7 +374,7 @@ apollo {
             // Kitsu doesn't like requests without a UA
             headers.put(
                 "User-Agent",
-                "Mihon v${android.defaultConfig.versionName} (${android.defaultConfig.applicationId})",
+                "Yuejie v${android.defaultConfig.versionName} (${android.defaultConfig.applicationId})",
             )
             endpointUrl.set("https://kitsu.app/api/graphql")
             schemaFile.set(file("$srcDir/kitsu.graphqls"))
@@ -446,5 +461,18 @@ androidComponents {
         // Only excluding in standard flavor because this breaks
         // Layout Inspector's Compose tree
         it.packaging.resources.excludes.add("META-INF/*.version")
+    }
+
+    // Standardised APK naming: mihon-komga-<versionName>-<buildType>-<abi|universal>.apk
+    onVariants { variant ->
+        val buildType = variant.buildType
+        variant.outputs.forEach { output ->
+            val version = output.versionName.orNull ?: "0.0.0"
+            val abi = output.filters
+                .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+                ?: "universal"
+            output.outputFileName.set("mihon-komga-$version-$buildType-$abi.apk")
+        }
     }
 }

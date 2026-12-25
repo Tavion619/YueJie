@@ -932,17 +932,9 @@ data class TrackerRemoveScreen(
 
         fun getName() = tracker.name
 
-        fun isDeletable() = tracker is DeletableTracker
+        fun isDeletable() = false
 
-        fun deleteMangaFromService() {
-            appScope.launch {
-                try {
-                    (tracker as DeletableTracker).delete(track)
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Failed to delete entry from service" }
-                }
-            }
-        }
+        fun deleteMangaFromService() = Unit
 
         fun unregisterTracking(serviceId: Long) {
             appScope.launch { deleteTrack.await(mangaId, serviceId) }

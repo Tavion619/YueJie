@@ -1,55 +1,45 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
+import eu.kanade.presentation.glass.GlassDock
+import eu.kanade.presentation.glass.GlassDockItem
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
-import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
-import soup.compose.material.motion.animation.materialFadeThroughIn
-import soup.compose.material.motion.animation.materialFadeThroughOut
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.pluralStringResource
 
 object HomeScreen : Screen() {
 
@@ -58,16 +48,14 @@ object HomeScreen : Screen() {
     private val showBottomNavEvent = Channel<Boolean>()
 
     @Suppress("ConstPropertyName")
-    private const val TabFadeDuration = 200
+    private const val TabNavigatorKey = "HomeTabs"
 
     @Suppress("ConstPropertyName")
-    private const val TabNavigatorKey = "HomeTabs"
+    private const val TabSlideDurationMillis = 175
 
     private val TABS = listOf(
         LibraryTab,
-        UpdatesTab,
         HistoryTab,
-        BrowseTab,
         MoreTab,
     )
 
@@ -78,51 +66,97 @@ object HomeScreen : Screen() {
             tab = LibraryTab,
             key = TabNavigatorKey,
         ) { tabNavigator ->
-            // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 val tabletUi = isTabletUi()
-                val navigationSuiteType = if (tabletUi) {
-                    NavigationSuiteType.NavigationRail
-                } else {
-                    NavigationSuiteType.NavigationBar
+                val dockVisible by produceState(initialValue = true) {
+                    showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                 }
-                val navigationSuiteState = rememberNavigationSuiteScaffoldState()
-                LaunchedEffect(navigationSuiteState, tabletUi) {
-                    if (tabletUi) navigationSuiteState.show()
-                    showBottomNavEvent.receiveAsFlow().collectLatest { show ->
-                        if (tabletUi || show) {
-                            navigationSuiteState.show()
-                        } else {
-                            navigationSuiteState.hide()
-                        }
-                    }
+                val visibility by animateFloatAsState(
+                    targetValue = if (dockVisible) 1f else 0f,
+                    animationSpec = tween(220),
+                    label = "dockVisibility",
+                )
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val updateBadgeCount by produceState(initialValue = 0) {
+                    val graph = context.appGraph
+                    combine(
+                        graph.libraryPreferences.newShowUpdatesCount.changes(),
+                        graph.libraryPreferences.newUpdatesCount.changes(),
+                    ) { show, count -> if (show) count else 0 }
+                        .collectLatest { value = it }
+                }
+                val dockItems = TABS.map { tab ->
+                    GlassDockItem(
+                        label = tab.options.title,
+                        icon = tab.options.icon!!,
+                        badge = if (tab == LibraryTab) updateBadgeCount else 0,
+                    )
                 }
 
-                NavigationSuiteScaffold(
-                    navigationSuiteType = navigationSuiteType,
-                    state = navigationSuiteState,
-                    navigationSuiteColors = NavigationSuiteDefaults.colors(
-                        navigationRailContainerColor = MaterialTheme.colorScheme
-                            .surfaceColorAtElevation(3.dp),
-                    ),
-                    navigationItemVerticalArrangement = Arrangement.Center,
-                    navigationItems = {
-                        TABS.fastForEach { NavigationSuiteItem(it, navigationSuiteType) }
-                    },
-                ) {
-                    AnimatedContent(
-                        targetState = tabNavigator.current,
-                        transitionSpec = {
-                            materialFadeThroughIn(
-                                initialScale = 1f,
-                                durationMillis = TabFadeDuration,
-                            ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
-                        },
-                        label = "tabContent",
+                // All three tabs stay composed side by side like pager pages, so switching never
+                // rebuilds a lazy list or reloads covers (no empty/skeleton placeholder flash) and
+                // the pages can slide past each other as complete, opaque-content films over the
+                // shared aurora background. No alpha is animated anywhere.
+                val currentTab = tabNavigator.current
+                val currentIndex = TABS.indexOf(currentTab).coerceAtLeast(0)
+                val tabPosition = remember { Animatable(currentIndex.toFloat()) }
+                LaunchedEffect(currentIndex) {
+                    if (tabPosition.value != currentIndex.toFloat()) {
+                        tabPosition.animateTo(
+                            targetValue = currentIndex.toFloat(),
+                            animationSpec = tween(
+                                durationMillis = TabSlideDurationMillis,
+                                easing = EaseOut,
+                            ),
+                        )
+                    }
+                }
+                // All three tabs stay composed and drawn continuously: toggling off-screen
+                // drawing forces Haze to rebuild its blurred layers at every slide start,
+                // which is far more expensive than keeping the off-screen RenderNodes warm.
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 86.dp)
+                            .clipToBounds(),
                     ) {
-                        tabNavigator.saveableState(key = "currentTab", it) {
-                            it.Content()
+                        TABS.forEachIndexed { index, tab ->
+                            key(tab) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = (index - tabPosition.value) * size.width
+                                        },
+                                ) {
+                                    tabNavigator.saveableState(key = "currentTab", tab) {
+                                        tab.Content()
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    if (visibility > 0.01f) {
+                        // Animate only the dock's own bounds instead of a full-screen layer.
+                        GlassDock(
+                            items = dockItems,
+                            selectedIndex = TABS.indexOf(tabNavigator.current).coerceAtLeast(0),
+                            onSelected = { index -> tabNavigator.current = TABS[index] },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .wrapContentSize()
+                                .graphicsLayer {
+                                    alpha = visibility
+                                    translationY = (1f - visibility) * 80f
+                                }
+                                .padding(
+                                    start = if (tabletUi) 240.dp else 14.dp,
+                                    end = 14.dp,
+                                    bottom = 18.dp,
+                                ),
+                        )
                     }
                 }
             }
@@ -142,14 +176,8 @@ object HomeScreen : Screen() {
                     openTabEvent.receiveAsFlow().collectLatest {
                         tabNavigator.current = when (it) {
                             is Tab.Library -> LibraryTab
-                            Tab.Updates -> UpdatesTab
+                            Tab.Updates -> HistoryTab
                             Tab.History -> HistoryTab
-                            is Tab.Browse -> {
-                                if (it.toExtensions) {
-                                    BrowseTab.showExtension()
-                                }
-                                BrowseTab
-                            }
                             is Tab.More -> MoreTab
                         }
 
@@ -161,95 +189,6 @@ object HomeScreen : Screen() {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun NavigationSuiteItem(
-        tab: eu.kanade.presentation.util.Tab,
-        navigationSuiteType: NavigationSuiteType,
-    ) {
-        val tabNavigator = LocalTabNavigator.current
-        val navigator = LocalNavigator.currentOrThrow
-        val scope = rememberCoroutineScope()
-        val selected = tabNavigator.current::class == tab::class
-        NavigationSuiteItem(
-            navigationSuiteType = navigationSuiteType,
-            selected = selected,
-            onClick = {
-                if (!selected) {
-                    tabNavigator.current = tab
-                } else {
-                    scope.launch { tab.onReselect(navigator) }
-                }
-            },
-            icon = {
-                Icon(
-                    painter = tab.options.icon!!,
-                    contentDescription = tab.options.title,
-                )
-            },
-            label = {
-                Text(
-                    text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            badge = tabBadge(tab),
-        )
-    }
-
-    @Composable
-    private fun tabBadge(tab: eu.kanade.presentation.util.Tab): (@Composable () -> Unit)? {
-        val context = LocalContext.current
-        val count by produceState(initialValue = 0, tab) {
-            val graph = context.appGraph
-            when (tab) {
-                is UpdatesTab -> {
-                    combine(
-                        graph.libraryPreferences.newShowUpdatesCount.changes(),
-                        graph.libraryPreferences.newUpdatesCount.changes(),
-                    ) { show, count ->
-                        if (show) count else 0
-                    }
-                        .collectLatest { value = it }
-                }
-
-                is BrowseTab -> {
-                    graph.sourcePreferences.extensionUpdatesCount.changes()
-                        .collectLatest { value = it }
-                }
-
-                else -> value = 0
-            }
-        }
-        if (count <= 0) return null
-        return {
-            Badge {
-                val desc = when (tab) {
-                    is UpdatesTab -> pluralStringResource(
-                        MR.plurals.notification_chapters_generic,
-                        count = count,
-                        count,
-                    )
-
-                    is BrowseTab -> pluralStringResource(
-                        MR.plurals.update_check_notification_ext_updates,
-                        count = count,
-                        count,
-                    )
-
-                    else -> null
-                }
-                Text(
-                    text = count.toString(),
-                    modifier = Modifier.semantics {
-                        if (desc != null) contentDescription = desc
-                    },
-                )
             }
         }
     }
@@ -270,7 +209,6 @@ object HomeScreen : Screen() {
         data class Library(val mangaIdToOpen: Long? = null) : Tab
         data object Updates : Tab
         data object History : Tab
-        data class Browse(val toExtensions: Boolean = false) : Tab
         data class More(val toDownloads: Boolean) : Tab
     }
 }

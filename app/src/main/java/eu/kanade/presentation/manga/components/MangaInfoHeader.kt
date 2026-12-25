@@ -1,12 +1,14 @@
 package eu.kanade.presentation.manga.components
 
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.appendInlineContent
@@ -32,7 +35,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,8 +50,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -57,6 +64,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -70,7 +78,10 @@ import coil3.request.crossfade
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.glass.GlassChip
+import eu.kanade.presentation.glass.LocalGlassTokens
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
@@ -88,9 +99,7 @@ import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.HourglassEmpty
 import mihon.icons.materialsymbols.rounded.Person
-import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Schedule
-import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.roundedfilled.Brush
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Pause
@@ -107,6 +116,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clickableNoIndication
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import java.io.File
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -124,28 +134,69 @@ fun MangaInfoBox(
 ) {
     Box(modifier = modifier) {
         // Backdrop
+        val glassTokens = LocalGlassTokens.current
         val backdropGradientColors = listOf(
             Color.Transparent,
-            MaterialTheme.colorScheme.background,
+            glassTokens.background.copy(alpha = if (glassTokens.isDark) 0.96f else 0.92f),
         )
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(manga)
-                .crossfade(true)
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .drawWithContent {
-                    drawContent()
+        val backdropModifier = Modifier
+            .matchParentSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(colors = backdropGradientColors),
+                )
+                // Fade the entire backdrop (blurred cover + tint) to zero alpha at the
+                // bottom edge. Painting only a lighter tint would still leave the blurred
+                // cover ending abruptly against the page gradient as a horizontal seam.
+                val height = size.height
+                if (height > 0f) {
+                    val fadeStart = 0.56f
+                    val fadeStops = (0..10).map { step ->
+                        val t = step / 10f
+                        val p = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+                        val smooth = p * p * (3f - 2f * p)
+                        t to Color.Black.copy(alpha = 1f - smooth)
+                    }
                     drawRect(
-                        brush = Brush.verticalGradient(colors = backdropGradientColors),
+                        brush = Brush.verticalGradient(
+                            *fadeStops.toTypedArray(),
+                            startY = 0f,
+                            endY = height,
+                        ),
+                        blendMode = BlendMode.DstIn,
                     )
                 }
-                .blur(4.dp)
-                .alpha(0.2f),
-        )
+            }
+            .blur(22.dp)
+            .alpha(0.45f)
+
+        // Draw the backdrop from a small bitmap decoded synchronously from the local cover
+        // cache whenever it is available. Going through Coil here meant the first frame of
+        // the screen was empty and the image then crossfaded in (~300ms, scaled by the
+        // system animator duration), which read as the blurred area above the summary
+        // flashing every time the page was opened. This layer is blurred by 22.dp anyway,
+        // so a downsampled decode looks identical while being ready on the very first frame.
+        val backdropImage = rememberBackdropImage(manga)
+        if (backdropImage != null) {
+            Image(
+                bitmap = backdropImage,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = backdropModifier,
+            )
+        } else {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(manga)
+                    .crossfade(false)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = backdropModifier,
+            )
+        }
 
         // Manga & source info
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -186,7 +237,7 @@ fun MangaActionRow(
     onEditCategory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val defaultActionButtonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+    val tokens = LocalGlassTokens.current
 
     // TODO: show something better when using custom interval
     val nextUpdateDays = remember(nextUpdate) {
@@ -198,20 +249,22 @@ fun MangaActionRow(
         }
     }
 
-    Row(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-        MangaActionButton(
-            title = if (favorite) {
+    Row(
+        modifier = modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassChip(
+            text = if (favorite) {
                 stringResource(MR.strings.in_library)
             } else {
                 stringResource(MR.strings.add_to_library)
             },
-            icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
-            color = if (favorite) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
+            color = tokens.accent,
             onClick = onAddToLibraryClicked,
-            onLongClick = onEditCategory,
         )
-        MangaActionButton(
-            title = when (nextUpdateDays) {
+        GlassChip(
+            text = when (nextUpdateDays) {
                 null -> stringResource(MR.strings.not_applicable)
                 0 -> stringResource(MR.strings.manga_interval_expected_update_soon)
                 else -> pluralStringResource(
@@ -220,29 +273,9 @@ fun MangaActionRow(
                     nextUpdateDays,
                 )
             },
-            icon = MaterialSymbols.Rounded.HourglassEmpty,
-            color = if (isUserIntervalMode) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
+            color = if (isUserIntervalMode) tokens.accent else tokens.ink2,
             onClick = { onEditIntervalClicked?.invoke() },
         )
-        MangaActionButton(
-            title = if (trackingCount == 0) {
-                stringResource(MR.strings.manga_tracking_tab)
-            } else {
-                pluralStringResource(MR.plurals.num_trackers, count = trackingCount, trackingCount)
-            },
-            icon = if (trackingCount == 0) MaterialSymbols.Rounded.Sync else MaterialSymbols.Rounded.Check,
-            color = if (trackingCount == 0) defaultActionButtonColor else MaterialTheme.colorScheme.primary,
-            onClick = onTrackingClicked,
-        )
-        if (onWebViewClicked != null) {
-            MangaActionButton(
-                title = stringResource(MR.strings.action_web_view),
-                icon = MaterialSymbols.Rounded.Public,
-                color = defaultActionButtonColor,
-                onClick = onWebViewClicked,
-                onLongClick = onWebViewLongClicked,
-            )
-        }
     }
 }
 
@@ -304,37 +337,19 @@ fun ExpandableMangaDescription(
                         },
                     )
                 }
-                if (expanded) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                    ) {
-                        tags.forEach {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                    ) {
-                        items(items = tags) {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
-                        }
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    tags.forEach {
+                        TagsChip(
+                            modifier = DefaultTagChipModifier,
+                            text = it,
+                            onClick = {
+                                tagSelected = it
+                                showMenu = true
+                            },
+                        )
                     }
                 }
             }
@@ -359,6 +374,7 @@ private fun MangaAndSourceTitlesLarge(
     ) {
         MangaCover.Book(
             modifier = Modifier.fillMaxWidth(0.65f),
+            shape = ContinuousRoundedCornerShape(22.dp),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
                 .crossfade(true)
@@ -392,14 +408,15 @@ private fun MangaAndSourceTitlesSmall(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(start = 16.dp, top = appBarPadding + 8.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MangaCover.Book(
             modifier = Modifier
-                .sizeIn(maxWidth = 100.dp)
+                .width(104.dp)
                 .align(Alignment.Top),
+            shape = ContinuousRoundedCornerShape(18.dp),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
                 .crossfade(true)
@@ -437,7 +454,13 @@ private fun ColumnScope.MangaContentInfo(
     val context = LocalContext.current
     Text(
         text = title.ifBlank { stringResource(MR.strings.unknown_title) },
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.titleLarge.copy(
+            color = LocalGlassTokens.current.ink,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp,
+            lineHeight = 26.sp,
+        ),
         modifier = Modifier.clickableNoIndication(
             onLongClick = {
                 if (title.isNotBlank()) {
@@ -447,27 +470,33 @@ private fun ColumnScope.MangaContentInfo(
                     )
                 }
             },
-            onClick = { if (title.isNotBlank()) doSearch(title, true) },
+            onClick = { if (title.isNotBlank()) doSearch(title, false) },
         ),
         textAlign = textAlign,
     )
 
     Spacer(modifier = Modifier.height(2.dp))
 
+    val tokens = LocalGlassTokens.current
     Row(
-        modifier = Modifier.secondaryItemAlpha(),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp),
     ) {
         Icon(
             imageVector = MaterialSymbols.Rounded.Person,
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
+            tint = tokens.ink3,
+            modifier = Modifier.size(14.dp),
         )
         Text(
             text = author?.takeIf { it.isNotBlank() }
                 ?: stringResource(MR.strings.unknown_author),
-            style = MaterialTheme.typography.titleSmall,
+            color = tokens.ink2,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .clickableNoIndication(
                     onLongClick = {
@@ -478,91 +507,60 @@ private fun ColumnScope.MangaContentInfo(
                             )
                         }
                     },
-                    onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
+                    onClick = { if (!author.isNullOrBlank()) doSearch(author, false) },
                 ),
             textAlign = textAlign,
         )
-    }
-
-    if (!artist.isNullOrBlank() && author != artist) {
-        Row(
-            modifier = Modifier.secondaryItemAlpha(),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = MaterialSymbols.RoundedFilled.Brush,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
+        if (!artist.isNullOrBlank() && author != artist) {
             Text(
-                text = artist,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier
-                    .clickableNoIndication(
-                        onLongClick = { context.copyToClipboard(artist, artist) },
-                        onClick = { doSearch(artist, true) },
-                    ),
-                textAlign = textAlign,
+                text = "· $artist",
+                color = tokens.ink2,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickableNoIndication(
+                    onLongClick = { context.copyToClipboard(artist, artist) },
+                    onClick = { doSearch(artist, false) },
+                ),
             )
         }
     }
-
-    Spacer(modifier = Modifier.height(2.dp))
 
     Row(
-        modifier = Modifier.secondaryItemAlpha(),
+        modifier = Modifier.padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = when (status) {
-                SManga.ONGOING.toLong() -> MaterialSymbols.Rounded.Schedule
-                SManga.COMPLETED.toLong() -> MaterialSymbols.Rounded.DoneAll
-                SManga.LICENSED.toLong() -> MaterialSymbols.Rounded.AttachMoney
-                SManga.PUBLISHING_FINISHED.toLong() -> MaterialSymbols.Rounded.Check
-                SManga.CANCELLED.toLong() -> MaterialSymbols.Rounded.Close
-                SManga.ON_HIATUS.toLong() -> MaterialSymbols.RoundedFilled.Pause
-                else -> MaterialSymbols.Rounded.Block
-            },
-            contentDescription = null,
-            modifier = Modifier
-                .padding(end = 4.dp)
-                .size(16.dp),
-        )
-        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-            Text(
-                text = when (status) {
-                    SManga.ONGOING.toLong() -> stringResource(MR.strings.ongoing)
-                    SManga.COMPLETED.toLong() -> stringResource(MR.strings.completed)
-                    SManga.LICENSED.toLong() -> stringResource(MR.strings.licensed)
-                    SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
-                    SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
-                    SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-                    else -> stringResource(MR.strings.unknown)
-                },
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-            )
-            DotSeparatorText()
-            if (isStubSource) {
-                Icon(
-                    imageVector = MaterialSymbols.RoundedFilled.Warning,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(16.dp),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
-            Text(
-                text = source.getNameForMangaInfo(),
-                modifier = Modifier.clickableNoIndication {
-                    doSearch(source.query(), false)
-                },
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
+        val statusText = when (status) {
+            SManga.ONGOING.toLong() -> stringResource(MR.strings.ongoing)
+            SManga.COMPLETED.toLong() -> stringResource(MR.strings.completed)
+            SManga.LICENSED.toLong() -> stringResource(MR.strings.licensed)
+            SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
+            SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
+            SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
+            else -> stringResource(MR.strings.unknown)
+        }
+        val statusColor = when (status) {
+            SManga.ONGOING.toLong() -> tokens.mint
+            SManga.COMPLETED.toLong() -> tokens.accent
+            SManga.ON_HIATUS.toLong() -> tokens.amber
+            SManga.CANCELLED.toLong() -> tokens.rose
+            else -> tokens.ink2
+        }
+        GlassChip(text = statusText, color = statusColor)
+        if (isStubSource) {
+            Icon(
+                imageVector = MaterialSymbols.RoundedFilled.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.error,
             )
         }
+        GlassChip(
+            text = source.getNameForMangaInfo(),
+            color = tokens.accent,
+            onClick = { doSearch(source.query(), false) },
+        )
     }
 }
 
@@ -626,6 +624,7 @@ private fun MangaSummary(
         label = "summary",
     )
     var infoHeight by remember { mutableIntStateOf(0) }
+    var placeholderHeight by remember { mutableIntStateOf(0) }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
@@ -633,15 +632,45 @@ private fun MangaSummary(
                 Text(
                     // Shows at least 3 lines if no notes
                     // when there are notes show 6
-                    text = if (notes.isBlank()) "\n\n" else "\n\n\n\n\n",
+                    text = if (notes.isBlank()) "\n\n\n" else "\n\n\n\n\n\n",
                     style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.onSizeChanged { placeholderHeight = it.height },
                 )
             },
             {
+                val needsFade = !expanded && placeholderHeight > 0 && infoHeight > placeholderHeight
                 Column(
-                    modifier = Modifier.onSizeChanged { size ->
-                        infoHeight = size.height
-                    },
+                    modifier = Modifier
+                        .onSizeChanged { size ->
+                            infoHeight = size.height
+                        }
+                        // Keep the offscreen compositing strategy constant across the first
+                        // measurement frame. Toggling it when `needsFade` flips forces the
+                        // description's RenderNode to be rebuilt mid-transition, which leaves
+                        // one frame of stale text/ghosting above the summary card.
+                        // Fade the text pixels themselves into the underlying glass instead
+                        // of painting an opaque-ish scrim above it: a painted gradient can
+                        // never match the live Haze + softGlassGlow composite underneath.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            if (needsFade) {
+                                val height = size.height
+                                if (height <= 0f) return@drawWithContent
+                                val fadeHeight = 32.dp.toPx().coerceAtMost(height)
+                                val fadeStart = (height - fadeHeight) / height
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        fadeStart to Color.Black,
+                                        1f to Color.Transparent,
+                                        startY = 0f,
+                                        endY = height,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        },
                 ) {
                     MangaNotesSection(
                         content = notes,
@@ -662,19 +691,17 @@ private fun MangaSummary(
                 }
             },
             {
-                val colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                Box(
-                    modifier = Modifier.background(Brush.verticalGradient(colors = colors)),
-                    contentAlignment = Alignment.Center,
-                ) {
+                // Only the expand caret lives here. The overflow fade is applied to the text
+                // content itself, so no color patch is ever drawn over the glass surface.
+                Box(contentAlignment = Alignment.BottomCenter) {
                     val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_caret_flip)
                     Icon(
                         painter = rememberAnimatedVectorPainter(image, !expanded),
                         contentDescription = stringResource(
                             if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
                         ),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.background(Brush.radialGradient(colors = colors.asReversed())),
+                        tint = LocalGlassTokens.current.ink2,
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
             },
@@ -684,7 +711,7 @@ private fun MangaSummary(
             .measure(constraints)
             .height
         val heightDelta = infoHeight - shrunkHeight
-        val scrimHeight = 24.dp.roundToPx()
+        val scrimHeight = 32.dp.roundToPx()
 
         val actualPlaceable = actual.single()
             .measure(constraints)
@@ -709,42 +736,49 @@ private fun TagsChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        SuggestionChip(
-            modifier = modifier,
-            onClick = onClick,
-            label = { Text(text = text, style = MaterialTheme.typography.bodySmall) },
-        )
-    }
+    GlassChip(
+        text = text,
+        modifier = modifier,
+        onClick = onClick,
+    )
+}
+
+private const val BACKDROP_DECODE_TARGET_PX = 256
+
+// Decoded backdrops are tiny (max ~256px) but decoding a JPEG on the composition thread is
+// not free, so keep the last few around for repeated visits to the same manga.
+private val backdropBitmapCache = object : LruCache<String, ImageBitmap>(4) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = 1
 }
 
 @Composable
-private fun RowScope.MangaActionButton(
-    title: String,
-    icon: ImageVector,
-    color: Color,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.weight(1f),
-        onLongClick = onLongClick,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = title,
-                color = color,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-            )
+private fun rememberBackdropImage(manga: Manga): ImageBitmap? {
+    val context = LocalContext.current
+    return remember(manga.id, manga.thumbnailUrl, manga.coverLastModified, manga.favorite) {
+        if (!manga.favorite) return@remember null
+        val coverCache = context.appGraph.coverCache
+        val file = coverCache.getCustomCoverFile(manga.id).takeIf { it.isFile }
+            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.isFile }
+            ?: return@remember null
+        val cacheKey = "${file.path}:${file.lastModified()}:${file.length()}"
+        backdropBitmapCache.get(cacheKey) ?: decodeBackdrop(file)?.also {
+            backdropBitmapCache.put(cacheKey, it)
         }
+    }
+}
+
+private fun decodeBackdrop(file: File): ImageBitmap? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >= BACKDROP_DECODE_TARGET_PX) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
     }
 }

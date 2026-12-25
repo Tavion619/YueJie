@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassGlassIconTile
+import eu.kanade.presentation.glass.LocalGlassTokens
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Preview
@@ -22,7 +25,8 @@ fun TextPreferenceWidget(
     title: String? = null,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = LocalGlassTokens.current.accent,
+    iconTileColor: Color? = null,
     widget: @Composable (() -> Unit)? = null,
     onPreferenceClick: (() -> Unit)? = null,
 ) {
@@ -45,11 +49,15 @@ fun TextPreferenceWidget(
         },
         icon = if (icon != null) {
             {
-                Icon(
-                    imageVector = icon,
-                    tint = iconTint,
-                    contentDescription = null,
-                )
+                if (iconTileColor != null) {
+                    GlassGlassIconTile(icon = icon, color = iconTileColor, size = 34.dp)
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        tint = iconTint,
+                        contentDescription = null,
+                    )
+                }
             }
         } else {
             null

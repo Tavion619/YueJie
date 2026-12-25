@@ -52,7 +52,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -448,8 +447,8 @@ class MangaViewModel(
                         moveMangaToCategory(null)
                     }
 
-                    // Choose a category
-                    else -> showChangeCategoryDialog()
+                    // Categories are disabled; add directly to default
+                    else -> moveMangaToCategory(null)
                 }
 
                 // Finally match with enhanced tracking when available

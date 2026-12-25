@@ -21,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.glass.GlassDepth
+import eu.kanade.presentation.glass.GlassSurface
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.download.DownloadQueueSection
@@ -277,10 +278,12 @@ private fun ReorderableCollectionItemScope.DownloadQueueHeader(
     onDragStarted: () -> Unit,
     onDragStopped: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.padding(top = MaterialTheme.padding.small),
-        color = listItemContainerColor(isDragging),
-        shadowElevation = listItemElevation(isDragging),
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp).padding(top = MaterialTheme.padding.small),
+        depth = GlassDepth.COMPACT,
+        active = isDragging,
     ) {
         Row(
             modifier = Modifier.padding(end = MaterialTheme.padding.small),
@@ -312,10 +315,12 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     val progress by remember(download) { download.pagesProgressFlow() }.collectAsState(null)
     val animatedProgress by animateFloatAsState(progress?.fraction ?: 0f, label = "progress")
 
-    Surface(
-        modifier = modifier,
-        color = listItemContainerColor(isDragging),
-        shadowElevation = listItemElevation(isDragging),
+    GlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        depth = GlassDepth.STANDARD,
+        active = isDragging,
     ) {
         Row(
             modifier = Modifier.padding(

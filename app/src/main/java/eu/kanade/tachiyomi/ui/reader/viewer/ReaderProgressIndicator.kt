@@ -6,10 +6,14 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.annotation.IntRange
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.isVisible
@@ -29,16 +33,28 @@ class ReaderProgressIndicator @JvmOverloads constructor(
 ) : AbstractComposeView(context, attrs, defStyleAttr) {
 
     init {
-        layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
+        layoutParams = centeredLayoutParams()
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
     }
+
+    /**
+     * Explicit centered params must be passed to [android.view.ViewGroup.addView] (2-arg),
+     * which otherwise replaces this view's layout params with MATCH_PARENT at top-start.
+     */
+    fun centeredLayoutParams(): FrameLayout.LayoutParams =
+        FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
 
     private var progress by mutableFloatStateOf(0f)
 
     @Composable
     override fun Content() {
-        TachiyomiTheme {
-            CombinedCircularProgressIndicator(progress = { progress })
+        TachiyomiTheme(aurora = false, glassContainer = false) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CombinedCircularProgressIndicator(progress = { progress })
+            }
         }
     }
 

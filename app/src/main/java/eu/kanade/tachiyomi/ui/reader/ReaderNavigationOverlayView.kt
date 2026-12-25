@@ -22,15 +22,21 @@ class ReaderNavigationOverlayView(context: Context, attributeSet: AttributeSet) 
 
     private var navigation: ViewerNavigation? = null
 
-    fun setNavigation(navigation: ViewerNavigation, showOnStart: Boolean) {
-        val firstLaunch = this.navigation == null
+    fun setNavigation(navigation: ViewerNavigation) {
         this.navigation = navigation
         invalidate()
+    }
 
-        if (isVisible || (!showOnStart && firstLaunch) || navigation is DisabledNavigation) {
-            return
-        }
-
+    /**
+     * Fades the tap-zone guide in once. Only called on a reading mode switch; entering the
+     * reader or rebuilding the viewer for other reasons never shows it.
+     */
+    fun show() {
+        if (navigation == null || navigation is DisabledNavigation) return
+        viewPropertyAnimator?.cancel()
+        viewPropertyAnimator = null
+        if (isVisible && alpha >= 1f) return
+        alpha = 0f
         viewPropertyAnimator = animate()
             .alpha(1f)
             .setDuration(FADE_DURATION)

@@ -42,7 +42,7 @@ class OnboardingScreen : Screen() {
             onRestoreBackup = {
                 finishOnboarding()
                 SearchableSettings.highlightKey = restoreSettingKey
-                navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage))
+                navigator.push(SettingsScreen())
             },
         )
     }

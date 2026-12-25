@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Mihon</string>
+    <string name="app_name" translatable="false">阅界</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>
@@ -216,7 +216,7 @@
     <string name="pref_category_about">About</string>
 
     <string name="pref_appearance_summary">Theme, date &amp; time format</string>
-    <string name="pref_library_summary">Categories, global update, chapter swipe</string>
+    <string name="pref_library_summary">Auto-update interval</string>
     <string name="pref_reader_summary">Reading mode, display, navigation</string>
     <string name="pref_downloads_summary">Automatic download, download ahead</string>
     <string name="pref_tracking_summary">One-way progress sync, enhanced sync</string>
@@ -407,7 +407,7 @@
       <!-- Reader section -->
     <string name="pref_fullscreen">Fullscreen</string>
     <string name="pref_show_navigation_mode">Show tap zones overlay</string>
-    <string name="pref_show_navigation_mode_summary">Briefly show when reader is opened</string>
+    <string name="pref_show_navigation_mode_summary">Briefly show when the reading mode changes</string>
     <string name="pref_dual_page_split">Split wide pages</string>
     <string name="pref_dual_page_invert">Invert split page placement</string>
     <string name="pref_dual_page_invert_summary">If the placement of the split wide pages don\'t match reading direction</string>
@@ -1083,14 +1083,98 @@
     <string name="supportUsScreen.perks">Patrons get access to exclusive channels, with more perks to come.</string>
     <string name="supportUsScreen.donationPlatform.patreon">Patreon (preferred)</string>
     <string name="supportUsScreen.donationPlatform.opencollective">OpenCollective</string>
-    <string name="supportUsScreen.currentlySupportedBy">Mihon is currently backed by %d+ patrons. We want to thank each and everyone of you. Let's make Mihon even better together.</string>
+    <string name="supportUsScreen.currentlySupportedBy">阅界 is currently backed by %d+ patrons. We want to thank each and everyone of you. Let's make 阅界 even better together.</string>
     <string name="supportUsScreen.contactForDetailsMessage">For alternative options or any related questions, join our Discord server.</string>
     <string name="supportUsScreen.contactPlatform">Discord</string>
 
     <string name="donationCampaign.title">Enjoying the app?</string>
-    <string name="donationCampaign.paragraph1">Hi! I’m the main developer behind Mihon, and I’d like to ask you to consider supporting its development financially. With enough support, I’ll be able to work on Mihon full-time and focus on long-standing issues as well as highly requested features.</string>
-    <string name="donationCampaign.paragraph2">You can donate through either Patreon (preferred) or OpenCollective. If you have questions or would like to support using alternative methods, feel free to reach out to me through Mihon's Discord server.</string>
-    <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
+    <string name="donationCampaign.paragraph1">Hi! I’m the main developer behind 阅界, and I’d like to ask you to consider supporting its development financially. With enough support, I’ll be able to work on 阅界 full-time and focus on long-standing issues as well as highly requested features.</string>
+    <string name="donationCampaign.paragraph2">You can donate through either Patreon (preferred) or OpenCollective. If you have questions or would like to support using alternative methods, feel free to reach out to me through 阅界's Discord server.</string>
+    <string name="donationCampaign.paragraph3">Regardless, 阅界 will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+    <string name="pref_category_komga">Komga</string>
+    <string name="pref_komga_summary">Built-in Komga client and server connections</string>
+    <string name="komga_servers">Komga servers</string>
+    <string name="komga_add_server">Add server</string>
+    <string name="komga_add_server_summary">Configure a Komga address and account</string>
+    <string name="komga_edit_server">Edit server</string>
+    <string name="komga_server_name">Name</string>
+    <string name="komga_server_url">Server address</string>
+    <string name="komga_server_username">Username</string>
+    <string name="komga_server_password">Password</string>
+    <string name="komga_test">Test connection</string>
+    <string name="komga_testing">Testing…</string>
+    <string name="komga_test_success">Connected: %1$s</string>
+    <string name="komga_test_failed">Connection failed: %1$s</string>
+    <string name="komga_invalid_url">Enter a valid server address starting with http:// or https://</string>
+    <string name="komga_delete_server">Delete server</string>
+    <string name="komga_delete_server_confirm">Removing the server also removes its series from the shelf on the next sync.</string>
+    <string name="komga_usage">Usage</string>
+    <string name="komga_usage_title">How it works</string>
+    <string name="komga_usage_summary">After signing in, the Komga server library is kept in sync with the home shelf: series added on the server are added, series removed from the server are removed, and changes are applied on every launch. EPUB-only series are not shown because Komga cannot serve page images for them.</string>
+    <string name="komga_sync_library">Sync Komga shelf now</string>
+    <string name="komga_sync_library_summary">Re-sync the home shelf with the Komga server, including additions and removals</string>
+    <string name="komga_sync_done">Synced %1$d Komga titles</string>
+    <string name="komga_sync_failed">Sync failed: %1$s</string>
+    <string name="komga_login_subtitle">Sign in with your Komga account to continue</string>
+    <string name="komga_login_action">Sign in</string>
+    <string name="komga_login_in_progress">Signing in…</string>
+    <string name="komga_login_failed">Sign-in failed: %1$s</string>
+    <string name="komga_login_username_required">Enter your username</string>
+    <string name="komga_logout">Sign out</string>
+    <string name="komga_logout_summary">You will need to sign in to Komga again before using the app</string>
+    <string name="komga_maintenance">Maintenance</string>
+    <string name="komga_maintenance_summary">Clear cache and reset reader settings</string>
+    <string name="komga_app_subtitle">阅界 v%1$s · Komga client</string>
+    <string name="komga_app_subtitle_builtin">阅界 v%1$s · Built-in Komga client</string>
+    <string name="komga_login_subtitle_app">阅界 · Built-in Komga client</string>
+    <string name="komga_login_footer">You stay signed in on this device. Signing out requires signing in again.</string>
+    <string name="komga_logout_confirm_title">Sign out?</string>
+    <string name="komga_logout_confirm_message">You will need to sign in to Komga again to keep using the app.</string>
+    <string name="more_download_empty">No download tasks</string>
+    <string name="more_stats_subtitle">Library overview · Reading time</string>
+    <string name="more_settings_subtitle">Appearance · Reader · Komga · Maintenance</string>
+    <string name="more_footer">Komga client · Library and reading data stay on this device</string>
+    <string name="history_recent_summary">Recent %1$d reading entries</string>
+    <string name="history_search_hint">Search history…</string>
+    <string name="history_group_count">%1$d entries</string>
+    <string name="history_more_actions">More actions</string>
+    <string name="history_menu_remove">Remove from history</string>
+    <string name="history_reading_minutes">Read %1$d min</string>
+    <string name="chapter_number_label">Ch. %1$s</string>
+    <string name="chapter_header_summary">%1$d chapters · %2$d read</string>
+    <string name="chapter_header_summary_no_read">%1$d chapters</string>
+    <string name="manga_start_reading">Start reading</string>
+    <string name="manga_continue_reading">Continue reading</string>
+    <string name="library_summary_synced">%1$d titles · Synced with Komga</string>
+    <string name="library_search_hint">Search library…</string>
+    <string name="library_chapter_count">%1$d chapters</string>
+    <string name="library_filter_title">Filter &amp; sort</string>
+    <string name="library_filter_apply">Apply filters</string>
+    <string name="library_filter_group_status">Status</string>
+    <string name="library_filter_group_tracking">Tracking</string>
+    <string name="library_filter_group_sort">Sort by</string>
+    <string name="library_filter_group_display">Display mode</string>
+    <string name="library_filter_group_badges">Cover badges</string>
+    <string name="library_filter_group_tabs">Tabs</string>
+    <string name="library_filter_local_chapters">Only show chapters cached on this device</string>
+    <string name="library_filter_unread_subtitle">Only show titles with unread chapters</string>
+    <string name="library_filter_started_subtitle">Only show titles you have started</string>
+    <string name="library_filter_completed_subtitle">Only show completed titles</string>
+    <string name="library_filter_bookmarked_subtitle">Only show bookmarked titles</string>
+    <string name="library_filter_interval_subtitle">Only show titles with a custom update interval</string>
+    <string name="library_sort_random_hint">Reshuffled on every sort</string>
+    <string name="library_sort_desc_hint">Current order · Descending</string>
+    <string name="library_sort_asc_hint">Current order · Ascending</string>
+    <string name="library_badge_download_subtitle">Show download count on cover</string>
+    <string name="library_badge_unread_subtitle">Show unread chapter count on cover</string>
+    <string name="stats_summary_titles">%1$d titles</string>
+    <string name="stats_summary_chapters">%1$d chapters · %2$d read</string>
+    <string name="stats_note">Statistics only cover reading history synced with Komga.</string>
+    <string name="reader_settings_title">Reader settings</string>
+    <string name="action_done">Done</string>
+    <string name="settings_group_preferences">Preferences</string>
+    <string name="settings_group_services">Services</string>
+    <string name="settings_group_system">System</string>
 </resources>

@@ -2,9 +2,16 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -15,15 +22,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.surfaceColorAtElevation
@@ -37,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -44,13 +52,20 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import eu.kanade.presentation.glass.GlassDepth
+import eu.kanade.presentation.glass.GlassIconButton
+import eu.kanade.presentation.glass.LocalGlassTokens
+import eu.kanade.presentation.glass.topHeaderScrim
 import kotlinx.coroutines.flow.drop
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
@@ -131,35 +146,58 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    Column(
-        modifier = modifier,
-    ) {
-        TopAppBar(
-            navigationIcon = {
-                if (isActionMode) {
-                    IconButton(onClick = onCancelActionMode) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Close,
-                            contentDescription = stringResource(MR.strings.action_cancel),
-                        )
-                    }
-                } else {
-                    navigateUp?.let {
-                        IconButton(onClick = it) {
-                            UpIcon(navigationIcon = navigationIcon)
-                        }
-                    }
-                }
-            },
-            title = titleContent,
-            actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    elevation = if (isActionMode) 3.dp else 0.dp,
-                ),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .topHeaderScrim()
+            .statusBarsPadding()
+            .height(62.dp)
+            .then(
+                scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier,
             ),
-            scrollBehavior = scrollBehavior,
-        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isActionMode) {
+                GlassIconButton(
+                    icon = MaterialSymbols.Rounded.Close,
+                    contentDescription = stringResource(MR.strings.action_cancel),
+                    size = 42.dp,
+                    onClick = onCancelActionMode,
+                )
+            } else {
+                navigateUp?.let {
+                    GlassIconButton(
+                        icon = navigationIcon ?: MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                        contentDescription = stringResource(MR.strings.action_bar_up_description),
+                        size = 42.dp,
+                        onClick = it,
+                    )
+                }
+            }
+            val centered = navigateUp != null || isActionMode
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = if (centered) 6.dp else 12.dp),
+                contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+            ) {
+                ProvideTextStyle(
+                    LocalTextStyle.current.copy(textAlign = if (centered) TextAlign.Center else TextAlign.Start),
+                ) {
+                    titleContent()
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = actions,
+            )
+        }
     }
 }
 
@@ -169,19 +207,30 @@ fun AppBarTitle(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
-    Column(modifier = modifier) {
+    val tokens = LocalGlassTokens.current
+    val centered = LocalTextStyle.current.textAlign == TextAlign.Center
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         title?.let {
             Text(
                 text = it,
+                color = tokens.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                textAlign = if (centered) TextAlign.Center else null,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         subtitle?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.ink3,
+                fontSize = 11.sp,
                 maxLines = 1,
+                textAlign = if (centered) TextAlign.Center else null,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.basicMarquee(
                     repeatDelayMillis = 2_000,
@@ -208,16 +257,14 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
-                onClick = it.onClick,
+            GlassIconButton(
+                icon = it.icon,
+                contentDescription = it.title,
+                size = 42.dp,
+                active = it.iconTint != null,
                 enabled = it.enabled,
-            ) {
-                Icon(
-                    imageVector = it.icon,
-                    tint = it.iconTint ?: LocalContentColor.current,
-                    contentDescription = it.title,
-                )
-            }
+                onClick = it.onClick,
+            )
         }
     }
 
@@ -233,14 +280,12 @@ fun AppBarActions(
             state = rememberTooltipState(),
             focusable = false,
         ) {
-            IconButton(
+            GlassIconButton(
+                icon = MaterialSymbols.Rounded.MoreVert,
+                contentDescription = stringResource(MR.strings.action_menu_overflow_description),
+                size = 42.dp,
                 onClick = { showMenu = !showMenu },
-            ) {
-                Icon(
-                    MaterialSymbols.Rounded.MoreVert,
-                    contentDescription = stringResource(MR.strings.action_menu_overflow_description),
-                )
-            }
+            )
         }
 
         DropdownMenu(
@@ -374,14 +419,12 @@ fun SearchToolbar(
                         state = rememberTooltipState(),
                         focusable = false,
                     ) {
-                        IconButton(
+                        GlassIconButton(
+                            icon = MaterialSymbols.Rounded.Search,
+                            contentDescription = stringResource(MR.strings.action_search),
+                            size = 42.dp,
                             onClick = onClick,
-                        ) {
-                            Icon(
-                                MaterialSymbols.Rounded.Search,
-                                contentDescription = stringResource(MR.strings.action_search),
-                            )
-                        }
+                        )
                     }
                 } else if (searchQuery.isNotEmpty()) {
                     TooltipBox(
@@ -394,18 +437,16 @@ fun SearchToolbar(
                         state = rememberTooltipState(),
                         focusable = false,
                     ) {
-                        IconButton(
+                        GlassIconButton(
+                            icon = MaterialSymbols.Rounded.Close,
+                            contentDescription = stringResource(MR.strings.action_reset),
+                            size = 42.dp,
                             onClick = {
                                 searchFieldState.clearText()
                                 onClick()
                                 focusRequester.requestFocus()
                             },
-                        ) {
-                            Icon(
-                                MaterialSymbols.Rounded.Close,
-                                contentDescription = stringResource(MR.strings.action_reset),
-                            )
-                        }
+                        )
                     }
                 }
             }

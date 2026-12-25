@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import com.google.android.material.transition.platform.MaterialContainerTransfor
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
@@ -140,8 +140,25 @@ class ReaderActivity : BaseActivity() {
 
     private var loadingIndicator: ReaderProgressIndicator? = null
 
+    /** Reading mode of the viewer currently attached; used to detect in-reader mode switches. */
+    private var attachedReadingMode: Int? = null
+
+    /** Set by a reading mode switch and consumed once by the new viewer's first navigation update. */
+    private var pendingNavigationOverlayPrompt = false
+
     var isScrollingThroughPages = false
         private set
+
+    /**
+     * Returns true exactly once after the user switched the reading mode inside this reader so
+     * the new viewer can show its tap-zone guide. Re-entering the reader, changing chapters or
+     * rebuilding the viewer for any other reason leaves this false.
+     */
+    fun consumeNavigationOverlayPrompt(): Boolean {
+        val show = pendingNavigationOverlayPrompt
+        pendingNavigationOverlayPrompt = false
+        return show
+    }
 
     /**
      * Called when the activity is created. Initializes the presenter and configuration.
@@ -279,7 +296,7 @@ class ReaderActivity : BaseActivity() {
         val onDismissRequest = viewModel::closeDialog
         when (state.dialog) {
             is ReaderViewModel.Dialog.Loading -> {
-                AlertDialog(
+                GlassAlertDialog(
                     onDismissRequest = {},
                     confirmButton = {},
                     text = {
@@ -538,7 +555,14 @@ class ReaderActivity : BaseActivity() {
      */
     private fun updateViewer() {
         val prevViewer = viewModel.state.value.viewer
-        val newViewer = ReadingMode.toViewer(viewModel.getMangaReadingMode(), this)
+        val readingMode = viewModel.getMangaReadingMode()
+        // Only a switch between reading modes inside the reader shows the tap-zone guide once;
+        // the first viewer (entering the reader) and same-mode rebuilds stay quiet.
+        if (attachedReadingMode != null && attachedReadingMode != readingMode) {
+            pendingNavigationOverlayPrompt = true
+        }
+        attachedReadingMode = readingMode
+        val newViewer = ReadingMode.toViewer(readingMode, this)
 
         if (window.sharedElementEnterTransition is MaterialContainerTransform) {
             // Wait until transition is complete to avoid crash on API 26
@@ -562,8 +586,9 @@ class ReaderActivity : BaseActivity() {
             showReadingModeToast(viewModel.getMangaReadingMode())
         }
 
-        loadingIndicator = ReaderProgressIndicator(this)
-        binding.readerContainer.addView(loadingIndicator)
+        loadingIndicator = ReaderProgressIndicator(this).also { indicator ->
+            binding.readerContainer.addView(indicator, indicator.centeredLayoutParams())
+        }
 
         startPostponedEnterTransition()
     }

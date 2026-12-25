@@ -77,8 +77,9 @@ class PagerPageHolder(
 
     private fun initProgressIndicator() {
         if (progressIndicator == null) {
-            progressIndicator = ReaderProgressIndicator(context)
-            addView(progressIndicator)
+            progressIndicator = ReaderProgressIndicator(context).also { indicator ->
+                addView(indicator, indicator.centeredLayoutParams())
+            }
         }
     }
 

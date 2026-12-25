@@ -73,7 +73,9 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private val threshold: Int by lazy { readerPreferences.readerHideThreshold.get().threshold }
 
     init {
-        recycler.sidePaddingPercent = config.sidePadding
+        // Read the stored value directly: the config's flow collectors emit asynchronously, so
+        // config.sidePadding may still hold its default when the viewer is first built.
+        recycler.sidePaddingPercent = readerPreferences.webtoonSidePadding.get()
         recycler.setItemViewCacheSize(RECYCLER_VIEW_CACHE_SIZE)
         recycler.isVisible = false // Don't let the recycler layout yet
         recycler.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
@@ -154,12 +156,21 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         }
 
         config.navigationModeChangedListener = {
-            val showOnStart = config.navigationOverlayOnStart || config.forceNavigationOverlay
-            activity.binding.navigationOverlay.setNavigation(config.navigator, showOnStart)
+            val overlay = activity.binding.navigationOverlay
+            overlay.setNavigation(config.navigator)
+            if (activity.consumeNavigationOverlayPrompt() && config.showNavigationOverlay) {
+                overlay.show()
+            }
         }
 
         frame.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         frame.addView(recycler)
+
+        // These two preferences are only forwarded to the frame through change listeners above;
+        // without applying the stored values here, a saved "double tap zoom off" or
+        // "disable zoom out" would be ignored until the user toggles it again.
+        frame.doubleTapZoom = readerPreferences.webtoonDoubleTapZoomEnabled.get()
+        frame.zoomOutDisabled = readerPreferences.webtoonDisableZoomOut.get()
     }
 
     private fun checkAllowPreload(page: ReaderPage?): Boolean {

@@ -841,11 +841,11 @@ class LibraryViewModel(
                 if (it.isSystemCategory) defaultCategoryTitle else it.name
             }
             val title = if (showCategoryTabs) defaultTitle else categoryName
-            val count = when {
-                !showMangaCount -> null
-                !showCategoryTabs -> getItemCountForCategory(category)
+            val count = if (showCategoryTabs) {
                 // Whole library count
-                else -> libraryData.favorites.size
+                libraryData.favorites.size
+            } else {
+                groupedFavorites[category]?.size ?: 0
             }
             return LibraryToolbarTitle(title, count)
         }

@@ -1,16 +1,18 @@
 package eu.kanade.presentation.more.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import eu.kanade.presentation.glass.GlassGroupCard
+import eu.kanade.presentation.glass.LocalGlassTokens
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
@@ -41,48 +43,76 @@ fun PreferenceScreen(
         }
     }
 
+    val blocks = buildList {
+        val pending = mutableListOf<Preference.PreferenceItem<*, *>>()
+        fun flush() {
+            if (pending.isNotEmpty()) {
+                add(Block.Items(pending.toList()))
+                pending.clear()
+            }
+        }
+        items.forEach { preference ->
+            when (preference) {
+                is Preference.PreferenceGroup -> {
+                    flush()
+                    if (preference.visible) add(Block.Group(preference))
+                }
+                is Preference.PreferenceItem<*, *> -> {
+                    if (preference.visible) pending += preference
+                }
+            }
+        }
+        flush()
+    }
+
     ScrollbarLazyColumn(
         modifier = modifier,
         state = state,
         contentPadding = contentPadding,
     ) {
-        items.fastForEachIndexed { i, preference ->
-            when (preference) {
-                // Create Preference Group
-                is Preference.PreferenceGroup -> {
-                    if (!preference.visible) return@fastForEachIndexed
-
+        blocks.fastForEachIndexed { index, block ->
+            when (block) {
+                is Block.Group -> {
                     item {
-                        Column {
-                            PreferenceGroupHeader(
-                                title = preference.title,
-                                highlighted = preference.title == highlightKey,
-                            )
-                        }
-                    }
-                    items(preference.preferenceItems) { item ->
-                        PreferenceItem(
-                            item = item,
-                            highlightKey = highlightKey,
+                        PreferenceGroupHeader(
+                            title = block.group.title,
+                            highlighted = block.group.title == highlightKey,
                         )
                     }
                     item {
-                        if (i < items.lastIndex) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                        GlassGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            block.group.preferenceItems.forEachIndexed { itemIndex, groupItem ->
+                                if (itemIndex > 0) {
+                                    HorizontalDivider(color = LocalGlassTokens.current.divider)
+                                }
+                                PreferenceItem(item = groupItem, highlightKey = highlightKey)
+                            }
                         }
                     }
                 }
-
-                // Create Preference Item
-                is Preference.PreferenceItem<*, *> -> item {
-                    PreferenceItem(
-                        item = preference,
-                        highlightKey = highlightKey,
-                    )
+                is Block.Items -> {
+                    item {
+                        GlassGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            block.items.forEachIndexed { itemIndex, settingItem ->
+                                if (itemIndex > 0) {
+                                    HorizontalDivider(color = LocalGlassTokens.current.divider)
+                                }
+                                PreferenceItem(item = settingItem, highlightKey = highlightKey)
+                            }
+                        }
+                    }
                 }
+            }
+            if (index < blocks.lastIndex) {
+                item { Spacer(modifier = Modifier.height(12.dp)) }
             }
         }
     }
+}
+
+private sealed interface Block {
+    data class Group(val group: Preference.PreferenceGroup) : Block
+    data class Items(val items: List<Preference.PreferenceItem<*, *>>) : Block
 }
 
 private fun List<Preference>.findHighlightedIndex(highlightKey: String): Int {

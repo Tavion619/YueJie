@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.source.komga.KomgaSource
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import kotlinx.coroutines.CancellationException
@@ -119,11 +120,16 @@ class MetadataUpdateWorker(context: Context, workerParams: WorkerParameters) :
                                 ) {
                                     val source = sourceManager.get(manga.source) ?: return@withUpdateNotification
                                     try {
-                                        updateMangaFromRemote(
+                                        val update = updateMangaFromRemote(
                                             source = source,
                                             manga = manga,
                                             fetchDetails = true,
                                         ).getOrThrow()
+                                        // Komga keeps a stable thumbnail URL, so the generic metadata
+                                        // refresh never notices a replaced cover. Reconcile it here.
+                                        if (source is KomgaSource) {
+                                            graph.komgaLibrarySync.refreshCoverIfChanged(source, update.manga)
+                                        }
                                     } catch (e: Throwable) {
                                         // Ignore errors and continue
                                         logcat(LogPriority.ERROR, e)

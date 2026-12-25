@@ -38,6 +38,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.uiTooling)
     implementation(libs.androidx.compose.uiToolingPreview)
     implementation(libs.androidx.compose.uiUtil)
+    implementation(libs.haze)
+    implementation(libs.hazeGlass)
 
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)

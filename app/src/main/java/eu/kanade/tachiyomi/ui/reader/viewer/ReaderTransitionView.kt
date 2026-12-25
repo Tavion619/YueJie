@@ -68,7 +68,7 @@ class ReaderTransitionView @JvmOverloads constructor(context: Context, attrs: At
             val goingToChapterDownloaded by produceState(it.goingToChapterDownloaded, it) {
                 it.isGoingToChapterOnDisk?.let { isOnDisk -> value = isOnDisk() }
             }
-            TachiyomiTheme {
+            TachiyomiTheme(aurora = false, glassContainer = false) {
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodySmall,
                     LocalContentColor provides MaterialTheme.colorScheme.onBackground,

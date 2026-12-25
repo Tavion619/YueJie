@@ -1,7 +1,11 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -23,24 +27,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.glass.GlassDepth
+import eu.kanade.presentation.glass.GlassTokens
+import eu.kanade.presentation.glass.softGlassGlow
 import eu.kanade.presentation.manga.components.MangaCover
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.BadgeGroup
+import tachiyomi.presentation.core.glass.surfaceColor
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
@@ -63,16 +79,17 @@ private val ContinueReadingButtonGridPadding = 6.dp
 private val ContinueReadingButtonListSpacing = 8.dp
 
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
+private val GridPressSpring = spring<Float>(stiffness = 680f, dampingRatio = 0.42f)
 
 /**
- * Layout of grid list item with title overlaying the cover.
- * Accepts null [title] for a cover-only view.
+ * Layout of library grid item: rounded cover with unread badge, title and subtitle underneath.
  */
 @Composable
 fun MangaCompactGridItem(
     coverData: MangaCoverModel,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    subtitle: String? = null,
     isSelected: Boolean = false,
     title: String? = null,
     onClickContinueReading: (() -> Unit)? = null,
@@ -80,94 +97,92 @@ fun MangaCompactGridItem(
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
     coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
 ) {
+    val tokens = eu.kanade.presentation.glass.LocalGlassTokens.current
+    val cardShape = remember { RoundedCornerShape(22.dp) }
+    val coverShape = remember { RoundedCornerShape(15.dp) }
     GridItemSelectable(
         isSelected = isSelected,
         onClick = onClick,
         onLongClick = onLongClick,
     ) {
-        MangaGridCover(
-            cover = {
-                MangaCover.Book(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
-                    data = coverData,
-                )
-            },
-            badgesStart = coverBadgeStart,
-            badgesEnd = coverBadgeEnd,
-            content = {
-                if (title != null) {
-                    CoverTextOverlay(
-                        title = title,
-                        onClickContinueReading = onClickContinueReading,
-                    )
-                } else if (onClickContinueReading != null) {
-                    ContinueReadingButton(
-                        size = ContinueReadingButtonSizeLarge,
-                        iconSize = ContinueReadingButtonIconSizeLarge,
-                        onClick = onClickContinueReading,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .softGlassCard(tokens = tokens, shape = cardShape)
+                .padding(8.dp),
+        ) {
+            MangaGridCover(
+                cover = {
+                    MangaCover.Book(
                         modifier = Modifier
-                            .padding(ContinueReadingButtonGridPadding)
-                            .align(Alignment.BottomEnd),
+                            .fillMaxWidth()
+                            .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
+                        data = coverData,
+                        shape = coverShape,
                     )
-                }
-            },
-        )
+                },
+                badgesStart = coverBadgeStart,
+                badgesEnd = coverBadgeEnd,
+                content = {
+                    if (onClickContinueReading != null) {
+                        ContinueReadingButton(
+                            size = ContinueReadingButtonSizeSmall,
+                            iconSize = ContinueReadingButtonIconSizeSmall,
+                            onClick = onClickContinueReading,
+                            modifier = Modifier
+                                .padding(6.dp)
+                                .align(Alignment.BottomEnd),
+                        )
+                    }
+                },
+            )
+            if (title != null) {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                    color = tokens.ink,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
+                    color = tokens.ink3,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
 /**
- * Title overlay for [MangaCompactGridItem]
+ * Soft-glow glass card: translucent frosted base, diffused top light and a fine gradient rim,
+ * without the per-frame cost of a live haze layer (safe for scrolling grids).
  */
 @Composable
-private fun BoxScope.CoverTextOverlay(
-    title: String,
-    onClickContinueReading: (() -> Unit)? = null,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f to Color(0xAA000000),
-                ),
-            )
-            .fillMaxHeight(0.33f)
-            .fillMaxWidth()
-            .align(Alignment.BottomCenter),
-    )
-    Row(
-        modifier = Modifier.align(Alignment.BottomStart),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        GridItemTitle(
-            modifier = Modifier
-                .weight(1f)
-                .padding(8.dp),
-            title = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                color = Color.White,
-                shadow = Shadow(
-                    color = Color.Black,
-                    blurRadius = 4f,
-                ),
-            ),
-            minLines = 1,
+private fun Modifier.softGlassCard(tokens: GlassTokens, shape: Shape): Modifier {
+    val dark = tokens.isDark
+    val base = tokens.surfaceColor(GlassDepth.STANDARD).copy(alpha = 1f)
+    val topColor = base.copy(alpha = if (dark) 0.82f else 0.72f)
+    val bottomColor = base.copy(alpha = if (dark) 0.74f else 0.46f)
+    return this
+        .shadow(
+            elevation = 10.dp,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = if (dark) 0.30f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (dark) 0.32f else 0.12f),
         )
-        if (onClickContinueReading != null) {
-            ContinueReadingButton(
-                size = ContinueReadingButtonSizeSmall,
-                iconSize = ContinueReadingButtonIconSizeSmall,
-                onClick = onClickContinueReading,
-                modifier = Modifier.padding(
-                    end = ContinueReadingButtonGridPadding,
-                    bottom = ContinueReadingButtonGridPadding,
-                ),
-            )
-        }
-    }
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(topColor, bottomColor)), shape)
+        .softGlassGlow(shape = shape, strength = 0.9f, tokens = tokens)
 }
 
 /**
@@ -296,12 +311,29 @@ private fun GridItemSelectable(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = GridPressSpring,
+        label = "gridItemPress",
+    )
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = onClick,
-                onLongClick = onLongClick,
+                onLongClick = {
+                    onLongClick()
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
             )
             .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
             .padding(4.dp),

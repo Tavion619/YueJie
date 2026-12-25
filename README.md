@@ -1,3 +1,24 @@
+# 阅界 · YueJie
+
+**阅界是基于 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/feadad5e1e2bf638be6e2ca317d11657b09d4596) 修改的非官方 Android 漫画阅读器，面向使用自建 Komga 书库的读者。** 本项目由第三方独立维护，不是 Mihon 或 Komga 的官方发行版。
+
+## 相对上游的主要改动
+
+- 接入 Komga 服务器，支持书架、封面与阅读进度同步。
+- 调整书架、详情页和阅读器的界面与转场，使用「阅界」名称和应用图标。
+- 修改阅读器操作引导，仅在切换阅读模式后提示一次。
+
+## 来源和许可
+
+上游仓库：[mihonapp/mihon](https://github.com/mihonapp/mihon)，基准提交 `feadad5e1e2bf638be6e2ca317d11657b09d4596`。感谢 Mihon、Tachiyomi 的开发者和贡献者。本项目沿用 [Apache License 2.0](./LICENSE)，保留上游版权及许可声明。请勿将本修改版的问题提交到上游项目。
+
+YueJie is an independent, unofficial modification of Mihon v0.21.3 for Android, with Komga integration and a redesigned reading interface.
+
+---
+
+<details>
+<summary>上游 Mihon 原始说明（以下下载、支持及构建状态链接均指向上游，不代表阅界）</summary>
+
 <div align="center">
 
 <a href="https://mihon.app">
@@ -84,3 +105,5 @@ limitations under the License.
 </pre>
 
 </div>
+
+</details>

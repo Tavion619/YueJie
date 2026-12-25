@@ -83,7 +83,7 @@ class HistoryViewModel(
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
-    private val history = searchQuery
+    private val history: Flow<List<HistoryUiModel>?> = searchQuery
         .flatMapLatest { query ->
             getHistory.subscribe(query ?: "")
                 .distinctUntilChanged()
@@ -94,7 +94,9 @@ class HistoryViewModel(
                 .map { it.toHistoryUiModels() }
                 .flowOn(Dispatchers.Default)
         }
-        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
+        // Start as null (= loading) instead of an empty list, so the first frame after opening
+        // the History tab doesn't flash the "no reading history yet" empty state before the query returns.
+        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
 
     val state: StateFlow<State> = combine(
         searchQuery,

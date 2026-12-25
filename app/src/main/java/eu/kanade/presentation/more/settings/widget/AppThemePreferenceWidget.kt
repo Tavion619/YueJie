@@ -41,6 +41,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.glass.LocalGlassTokens
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.util.system.DeviceUtil
@@ -96,6 +97,11 @@ private fun AppThemesList(
                 TachiyomiTheme(
                     appTheme = appTheme,
                     amoled = amoled,
+                    // Previews only need the theme's color scheme. Nesting the aurora
+                    // background or a second Haze container inside each preview cell
+                    // paints a black blob over the thumbnails.
+                    aurora = false,
+                    glassContainer = false,
                 ) {
                     AppThemePreviewItem(
                         selected = currentTheme == appTheme,
@@ -143,7 +149,7 @@ fun AppThemePreviewItem(
             )
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(LocalGlassTokens.current.background)
             .clickable(onClick = onClick),
     ) {
         // App Bar

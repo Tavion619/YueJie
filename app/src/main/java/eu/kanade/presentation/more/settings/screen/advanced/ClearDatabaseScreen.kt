@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +38,8 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.glass.GlassAlertDialog
+import eu.kanade.presentation.glass.GlassSwitch
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +82,7 @@ class ClearDatabaseScreen : Screen() {
             is ClearDatabaseViewModel.State.Ready -> {
                 if (s.showConfirmation) {
                     var keepReadManga by remember { mutableStateOf(true) }
-                    AlertDialog(
+                    GlassAlertDialog(
                         title = {
                             Text(text = stringResource(MR.strings.are_you_sure))
                         },
@@ -100,7 +100,7 @@ class ClearDatabaseScreen : Screen() {
                                         text = stringResource(MR.strings.clear_db_exclude_read),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Switch(
+                                    GlassSwitch(
                                         checked = keepReadManga,
                                         onCheckedChange = { keepReadManga = it },
                                     )

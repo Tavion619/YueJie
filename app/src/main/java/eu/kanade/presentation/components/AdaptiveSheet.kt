@@ -5,13 +5,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.lifecycle.DisposableEffectIgnoringConfiguration
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.Navigator
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import eu.kanade.presentation.glass.GlassDepth
+import eu.kanade.presentation.glass.glassPanel
 import eu.kanade.presentation.util.ScreenTransition
 import eu.kanade.presentation.util.isTabletUi
 import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
@@ -72,11 +78,20 @@ fun AdaptiveSheet(
         onDismissRequest = onDismissRequest,
         properties = dialogProperties,
     ) {
+        val sheetShape = remember(isTabletUi) {
+            if (isTabletUi) {
+                ContinuousRoundedCornerShape(28.dp)
+            } else {
+                ContinuousRoundedCornerShape(30.dp, 30.dp, 0.dp, 0.dp)
+            }
+        }
         AdaptiveSheetImpl(
             isTabletUi = isTabletUi,
             enableImplicitDismiss = enableImplicitDismiss,
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            modifier = modifier.glassPanel(shape = sheetShape, depth = GlassDepth.HERO),
+            containerColor = Color.Transparent,
+            sheetShape = sheetShape,
         ) {
             content()
         }

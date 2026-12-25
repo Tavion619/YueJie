@@ -1,20 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="432"
     android:viewportHeight="432">
+  <path android:pathData="M0,0 H432 V432 H0 Z">
+    <linearGradient android:type="linear" android:startX="0" android:startY="0" android:endX="432" android:endY="432">
+      <item android:offset="0" android:color="#FFE8F3FF"/>
+      <item android:offset="0.5" android:color="#FFC5D8F4"/>
+      <item android:offset="1" android:color="#FFA9DAE6"/>
+    </linearGradient>
+  </path>
+  <path android:pathData="M0,0 H432 V432 H0 Z">
+    <radialGradient android:type="radial" android:centerX="45" android:centerY="45" android:gradientRadius="230">
+      <item android:offset="0" android:color="#B89AC6FF"/>
+      <item android:offset="0.6" android:color="#389AC6FF"/>
+      <item android:offset="1" android:color="#009AC6FF"/>
+    </radialGradient>
+  </path>
+  <path android:pathData="M0,0 H432 V432 H0 Z">
+    <radialGradient android:type="radial" android:centerX="385" android:centerY="50" android:gradientRadius="235">
+      <item android:offset="0" android:color="#F2FFD19B"/>
+      <item android:offset="0.55" android:color="#57FFD19B"/>
+      <item android:offset="1" android:color="#00FFD19B"/>
+    </radialGradient>
+  </path>
+  <path android:pathData="M0,0 H432 V432 H0 Z">
+    <radialGradient android:type="radial" android:centerX="45" android:centerY="390" android:gradientRadius="235">
+      <item android:offset="0" android:color="#E097E8CE"/>
+      <item android:offset="0.55" android:color="#4C97E8CE"/>
+      <item android:offset="1" android:color="#0097E8CE"/>
+    </radialGradient>
+  </path>
+  <path android:pathData="M216,56 C297.74,56 364,122.26 364,204 C364,285.74 297.74,352 216,352 C134.26,352 68,285.74 68,204 C68,122.26 134.26,56 216,56 Z" android:fillColor="#00000000" android:strokeColor="#6BFFFFFF" android:strokeWidth="2.5"/>
+  <path android:pathData="M216,76 C286.69,76 344,133.31 344,204 C344,274.69 286.69,332 216,332 C145.31,332 88,274.69 88,204 C88,133.31 145.31,76 216,76 Z" android:fillColor="#00000000" android:strokeColor="#2EFFFFFF" android:strokeWidth="1.5"/>
   <group>
-    <clip-path
-        android:pathData="M0,0h432v432h-432z"/>
-    <path
-        android:pathData="M0,0h432v432h-432z"
-        android:fillColor="#FAFAFA"/>
-    <path
-        android:pathData="M322.13,215.5C322.13,272.66 274.64,319 216.07,319C157.49,319 110,272.66 110,215.5C110,158.34 157.49,112 216.07,112C274.64,112 322.13,158.34 322.13,215.5Z"
-        android:fillColor="#F2FAFF"/>
-    <path
-        android:pathData="M216.07,299.59C263.66,299.59 302.24,261.94 302.24,215.5C302.24,169.06 263.66,131.41 216.07,131.41C168.47,131.41 129.89,169.06 129.89,215.5C129.89,261.94 168.47,299.59 216.07,299.59ZM216.07,319C274.64,319 322.13,272.66 322.13,215.5C322.13,158.34 274.64,112 216.07,112C157.49,112 110,158.34 110,215.5C110,272.66 157.49,319 216.07,319Z"
-        android:fillColor="#0058A0"
-        android:fillType="evenOdd"/>
+    <path android:pathData="M88,105 Q89.12,110.88 95,112 Q89.12,113.12 88,119 Q86.88,113.12 81,112 Q86.88,110.88 88,105 Z" android:fillColor="#D9FFFFFF"/>
+    <path android:pathData="M332,88 Q333.28,94.72 340,96 Q333.28,97.28 332,104 Q330.72,97.28 324,96 Q330.72,94.72 332,88 Z" android:fillColor="#D9FFFFFF"/>
+    <path android:pathData="M368,190 Q368.96,195.04 374,196 Q368.96,196.96 368,202 Q367.04,196.96 362,196 Q367.04,195.04 368,190 Z" android:fillColor="#D9FFFFFF"/>
+    <path android:pathData="M108,221 Q108.8,225.2 113,226 Q108.8,226.8 108,231 Q107.2,226.8 103,226 Q107.2,225.2 108,221 Z" android:fillColor="#D9FFFFFF"/>
+    <path android:pathData="M306,253 Q306.8,257.2 311,258 Q306.8,258.8 306,263 Q305.2,258.8 301,258 Q305.2,257.2 306,253 Z" android:fillColor="#D9FFFFFF"/>
+    <path android:pathData="M150,82 Q150.64,85.36 154,86 Q150.64,86.64 150,90 Q149.36,86.64 146,86 Q149.36,85.36 150,82 Z" android:fillColor="#D9FFFFFF"/>
   </group>
+  <path android:pathData="M0,0 H432 V432 H0 Z">
+    <radialGradient android:type="radial" android:centerX="216" android:centerY="298" android:gradientRadius="96">
+      <item android:offset="0" android:color="#5C6B9CC4"/>
+      <item android:offset="1" android:color="#006B9CC4"/>
+    </radialGradient>
+  </path>
 </vector>

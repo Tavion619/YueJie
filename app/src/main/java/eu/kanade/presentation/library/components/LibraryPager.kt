@@ -66,13 +66,29 @@ fun LibraryPager(
         }
 
         val displayMode by getDisplayMode(page)
-        val columns by if (displayMode != LibraryDisplayMode.List) {
-            val configuration = LocalConfiguration.current
-            val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val configuredColumns by if (displayMode != LibraryDisplayMode.List) {
             remember(isLandscape) { getColumnsForOrientation(isLandscape) }
         } else {
             remember { mutableIntStateOf(0) }
+        }
+        // Auto columns follow the design: 3 compact columns on phones in portrait.
+        val autoLandscapeColumns = (configuration.screenWidthDp / 120).coerceIn(4, 8)
+        val columns = if (configuredColumns == 0) {
+            when {
+                configuration.smallestScreenWidthDp >= 600 -> if (isLandscape) {
+                    autoLandscapeColumns.coerceAtLeast(
+                        5,
+                    )
+                } else {
+                    5
+                }
+                isLandscape -> autoLandscapeColumns
+                else -> 3
+            }
+        } else {
+            configuredColumns
         }
 
         val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }

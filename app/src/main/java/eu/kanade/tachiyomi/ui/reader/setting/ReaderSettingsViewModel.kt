@@ -16,13 +16,15 @@ class ReaderSettingsViewModel(
     val preferences: ReaderPreferences,
 ) : ViewModel() {
 
+    // Seed from the current state instead of null so the settings sheet never renders one frame
+    // with the wrong viewer section / an unselected reading mode.
     val viewerFlow = readerState
         .map { it.viewer }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        .stateIn(viewModelScope, SharingStarted.Lazily, readerState.value.viewer)
 
     val mangaFlow = readerState
         .map { it.manga }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        .stateIn(viewModelScope, SharingStarted.Lazily, readerState.value.manga)
 }

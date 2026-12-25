@@ -26,9 +26,8 @@ abstract class ViewerConfig(readerPreferences: ReaderPreferences, private val sc
     var navigationMode = 0
         protected set
 
-    var forceNavigationOverlay = false
-
-    var navigationOverlayOnStart = false
+    /** Master switch for the one-shot tap-zone guide shown after a reading mode change. */
+    var showNavigationOverlay = true
 
     var dualPageSplit = false
         protected set
@@ -64,13 +63,8 @@ abstract class ViewerConfig(readerPreferences: ReaderPreferences, private val sc
         readerPreferences.alwaysShowChapterTransition
             .register({ alwaysShowChapterTransition = it })
 
-        forceNavigationOverlay = readerPreferences.showNavigationOverlayNewUser.get()
-        if (forceNavigationOverlay) {
-            readerPreferences.showNavigationOverlayNewUser.set(false)
-        }
-
-        readerPreferences.showNavigationOverlayOnStart
-            .register({ navigationOverlayOnStart = it })
+        readerPreferences.showNavigationOverlayOnModeChange
+            .register({ showNavigationOverlay = it })
     }
 
     protected abstract fun defaultNavigation(): ViewerNavigation

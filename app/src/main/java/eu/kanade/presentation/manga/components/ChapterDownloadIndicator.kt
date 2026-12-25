@@ -1,6 +1,9 @@
 package eu.kanade.presentation.manga.components
 
+import android.os.Build
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -13,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +30,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
@@ -56,29 +61,50 @@ fun ChapterDownloadIndicator(
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (val downloadState = downloadStateProvider()) {
-        Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
-        Download.State.QUEUE, Download.State.DOWNLOADING -> DownloadingIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            downloadState = downloadState,
-            downloadProgressProvider = downloadProgressProvider,
-            onClick = onClick,
-        )
-        Download.State.DOWNLOADED -> DownloadedIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
-        Download.State.ERROR -> ErrorIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
+    val downloadState = downloadStateProvider()
+    val view = LocalView.current
+    var previousState by remember { mutableStateOf(downloadState) }
+    LaunchedEffect(downloadState) {
+        if (previousState != Download.State.DOWNLOADED && downloadState == Download.State.DOWNLOADED) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            } else {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
+        }
+        previousState = downloadState
+    }
+    // Keep the existing 26dp indicator footprint; only the visual state crossfades.
+    Crossfade(
+        targetState = downloadState,
+        modifier = modifier,
+        animationSpec = tween(durationMillis = 160),
+        label = "chapterDownloadState",
+    ) { state ->
+        when (state) {
+            Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
+                enabled = enabled,
+                modifier = Modifier,
+                onClick = onClick,
+            )
+            Download.State.QUEUE, Download.State.DOWNLOADING -> DownloadingIndicator(
+                enabled = enabled,
+                modifier = Modifier,
+                downloadState = state,
+                downloadProgressProvider = downloadProgressProvider,
+                onClick = onClick,
+            )
+            Download.State.DOWNLOADED -> DownloadedIndicator(
+                enabled = enabled,
+                modifier = Modifier,
+                onClick = onClick,
+            )
+            Download.State.ERROR -> ErrorIndicator(
+                enabled = enabled,
+                modifier = Modifier,
+                onClick = onClick,
+            )
+        }
     }
 }
 

@@ -7,27 +7,40 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
 /**
- * Gets next unread chapter with filters and sorting applied
+ * Whether the visually displayed chapter list runs from earlier chapters to later chapters.
+ *
+ * Note that [Manga.sortDescending] is not sufficient on its own: with source-order sorting,
+ * descending means ascending [Chapter.sourceOrder] (earliest chapter first), while with
+ * number/date/alphabet sorting, descending means latest chapter first.
+ */
+private fun Manga.displaysAscending(): Boolean =
+    (sorting == Manga.CHAPTER_SORTING_SOURCE) == sortDescending()
+
+/**
+ * Gets next unread chapter with filters and sorting applied.
+ *
+ * Prefers a partially read chapter (resume point), then falls back to the first unread chapter
+ * in reading order so the result matches the chapter list shown on the detail screen.
  */
 fun List<Chapter>.getNextUnread(manga: Manga, downloadManager: DownloadManager): Chapter? {
-    return applyFilters(manga, downloadManager).let { chapters ->
-        if (manga.sortDescending()) {
-            chapters.findLast { !it.read }
+    val chapters = applyFilters(manga, downloadManager)
+    return chapters.firstOrNull { !it.read && it.lastPageRead > 0L }
+        ?: if (manga.displaysAscending()) {
+            chapters.firstOrNull { !it.read }
         } else {
-            chapters.find { !it.read }
+            chapters.lastOrNull { !it.read }
         }
-    }
 }
 
 /**
- * Gets next unread chapter with filters and sorting applied
+ * Gets next unread chapter with filters and sorting applied.
  */
 fun List<ChapterList.Item>.getNextUnread(manga: Manga): Chapter? {
-    return applyFilters(manga).let { chapters ->
-        if (manga.sortDescending()) {
-            chapters.findLast { !it.chapter.read }
+    val chapters = applyFilters(manga).toList()
+    return chapters.firstOrNull { !it.chapter.read && it.chapter.lastPageRead > 0L }?.chapter
+        ?: if (manga.displaysAscending()) {
+            chapters.firstOrNull { !it.chapter.read }?.chapter
         } else {
-            chapters.find { !it.chapter.read }
+            chapters.lastOrNull { !it.chapter.read }?.chapter
         }
-    }?.chapter
 }

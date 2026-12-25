@@ -54,6 +54,19 @@ class LibrarySettingsViewModel(
         setDisplayMode.await(mode)
     }
 
+    fun resetFilters() {
+        libraryPreferences.filterDownloaded.set(TriState.DISABLED)
+        libraryPreferences.filterUnread.set(TriState.DISABLED)
+        libraryPreferences.filterStarted.set(TriState.DISABLED)
+        libraryPreferences.filterBookmarked.set(TriState.DISABLED)
+        libraryPreferences.filterCompleted.set(TriState.DISABLED)
+        libraryPreferences.filterIntervalCustom.set(TriState.DISABLED)
+        preferences.downloadedOnly.set(false)
+        trackersFlow.value.forEach { service ->
+            libraryPreferences.filterTracking(service.id.toInt()).set(TriState.DISABLED)
+        }
+    }
+
     fun setSort(category: Category?, mode: LibrarySort.Type, direction: LibrarySort.Direction) {
         viewModelScope.launch {
             setSortModeForCategory.await(category, mode, direction)
