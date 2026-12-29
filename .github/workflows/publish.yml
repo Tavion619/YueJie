@@ -2,6 +2,7 @@ name: YueJie Release
 on:
   push:
     tags: ['v*']
+    branches: ['release-retry/v*-beta*']
   workflow_dispatch:
     inputs:
       tag:
@@ -14,13 +15,28 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
+      - id: target
+        run: |
+          tag=${GITHUB_REF_NAME#release-retry/}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta[0-9]+)?$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: refs/tags/${{ steps.target.outputs.tag }}
+      - name: Load verified beta asset
+        if: contains(github.ref_name, '-beta')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: refs/heads/release-assets/${{ steps.target.outputs.tag }}
+          path: assets
       - name: Publish tagged source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -ex
+          GITHUB_REF_NAME=${GITHUB_REF_NAME#release-retry/}
           version=${GITHUB_REF_NAME#v}
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta[0-9]+)?$ ]]
           grep -Fq "versionName = \"$version\"" app/build.gradle.kts
@@ -30,8 +46,7 @@ jobs:
             apk="YueJie-$version-fast-arm64-v8a.apk"
             digest=$(sed -n 's/^- APK SHA-256：`\([0-9a-f]\{64\}\)`.*$/\1/p' notes)
             [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-            gh api -H 'Accept: application/vnd.github.raw+json' \
-              "repos/$GITHUB_REPOSITORY/contents/$apk?ref=release-assets%2F$GITHUB_REF_NAME" > "$apk"
+            cp "assets/$apk" "$apk"
             printf '%s  %s\n' "$digest" "$apk" > SHA256SUMS
             sha256sum -c SHA256SUMS
             gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
