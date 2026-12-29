@@ -85,7 +85,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
-import tachiyomi.domain.chapter.service.getChapterSort
+import tachiyomi.domain.chapter.service.getChapterReadingOrder
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
@@ -213,6 +213,7 @@ class ReaderViewModel(
     private suspend fun getUnfilteredChapterList(): List<Chapter> {
         return unfilteredChapterList
             ?: getChaptersByMangaId.await(manga!!.id, applyScanlatorFilter = false)
+                .filterNot { it.id != chapterId && eu.kanade.tachiyomi.source.komga.isKomgaEpub(it.url) }
                 .also { unfilteredChapterList = it }
     }
 
@@ -231,7 +232,13 @@ class ReaderViewModel(
                     filtered + getUnfilteredChapterList().filter { it.id == chapterId }
                 }
             }
-
+            .also { entries ->
+                if (entries.any { it.id == chapterId && eu.kanade.tachiyomi.source.komga.isKomgaEpub(it.url) }) {
+                    mutableState.update { it.copy(epubChapter = chapterId) }
+                    return emptyList()
+                }
+            }
+            .filterNot { eu.kanade.tachiyomi.source.komga.isKomgaEpub(it.url) }
         val selectedChapter = chapters.find { it.id == chapterId }
             ?: error("Requested chapter of id $chapterId not found in chapter list")
 
@@ -280,7 +287,7 @@ class ReaderViewModel(
         }
 
         return chaptersForReader
-            .sortedWith(getChapterSort(manga, sortDescending = false))
+            .sortedWith(getChapterReadingOrder(manga))
             .run {
                 if (readerPreferences.skipDupe.get()) {
                     removeDuplicates(selectedChapter)
@@ -299,6 +306,8 @@ class ReaderViewModel(
     }
 
     private var incognitoMode: Boolean = false
+    internal val canRememberPosition get() = !incognitoMode
+    private var lastSelected: ReaderChapter? = null
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
     init {
@@ -307,13 +316,10 @@ class ReaderViewModel(
             .distinctUntilChanged()
             .filterNotNull()
             .onEach { currentChapter ->
-                if (chapterPageIndex >= 0) {
-                    // Restore from SavedState
-                    currentChapter.requestedPage = chapterPageIndex
-                } else if (!currentChapter.chapter.read) {
-                    currentChapter.requestedPage = currentChapter.chapter.lastPageRead
+                if (chapterId != currentChapter.chapter.id) {
+                    chapterId = currentChapter.chapter.id
+                    chapterPageIndex = currentChapter.requestedPage
                 }
-                chapterId = currentChapter.chapter.id
             }
             .launchIn(viewModelScope)
 
@@ -367,7 +373,8 @@ class ReaderViewModel(
                 )
 
                 chapterList = loadChapterList()
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                if (state.value.epubChapter != null) return@withContext
+                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id }, chapterPageIndex)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -384,8 +391,14 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        restoredPage: Int = -1,
     ): ViewerChapters {
         loader.loadChapter(chapter)
+        if (restoredPage >=
+            0
+        ) {
+            chapter.requestedPage = restoredPage.coerceAtMost(chapter.pages.orEmpty().lastIndex.coerceAtLeast(0))
+        }
 
         val chapterPos = chapterList.indexOf(chapter)
         val newChapters = ViewerChapters(
@@ -660,6 +673,7 @@ class ReaderViewModel(
         chapterPageIndex = pageIndex
 
         if (incognitoMode || page.status is Page.State.Error) return
+        lastSelected = readerChapter
 
         val read = readerChapter.chapter.read || readerChapter.pages?.lastIndex == pageIndex
         // A page change in another chapter would replace that chapter's pending save
@@ -693,19 +707,19 @@ class ReaderViewModel(
      */
     private fun writeChapterProgress(readerChapter: ReaderChapter, onComplete: Boolean) {
         // Immediate and through the mutex, which is fair, so the writes land in the order they were made
+        val chapter = readerChapter.chapter
         appScope.launch(Dispatchers.Main.immediate) {
             progressWrites.withLock {
-                if (onComplete) updateChapterProgressOnComplete(readerChapter)
-
-                val chapter = readerChapter.chapter
                 updateChapter.await(
                     ChapterUpdate(chapter.id) {
                         read = chapter.read
                         lastPageRead = chapter.lastPageRead
                     },
                 )
-                manga?.let { komgaProgressSync.sync(it, chapter) }
             }
+            if (onComplete) updateChapterProgressOnComplete(readerChapter)
+            // A slow server must never delay the next local page write.
+            manga?.let { komgaProgressSync.sync(it, chapter) }
         }
     }
 
@@ -741,15 +755,16 @@ class ReaderViewModel(
      */
     fun saveHistory() {
         // Immediate so the read time is taken when the reader pauses
-        appScope.launch(Dispatchers.Main.immediate) { updateHistory() }
+        val selected = lastSelected ?: return
+        appScope.launch(Dispatchers.Main.immediate) { updateHistory(selected) }
     }
 
     /**
      * Saves the chapter last read history if incognito mode isn't on.
      */
-    private suspend fun updateHistory() {
+    private suspend fun updateHistory(selected: ReaderChapter? = getCurrentChapter()) {
         saveChapterProgress()
-        getCurrentChapter()?.let { readerChapter ->
+        selected?.let { readerChapter ->
             if (incognitoMode) return@let
 
             val chapterId = readerChapter.chapter.id
@@ -1109,6 +1124,7 @@ class ReaderViewModel(
         val manga: Manga? = null,
         val source: Source? = null,
         val initError: Throwable? = null,
+        val epubChapter: Long? = null,
         val viewerChapters: ViewerChapters? = null,
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,

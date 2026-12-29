@@ -11,6 +11,8 @@ interface HistoryRepository {
 
     suspend fun getLastHistory(): HistoryWithRelations?
 
+    fun observeLastChapter(mangaId: Long): Flow<Long?>
+
     suspend fun getTotalReadDuration(): Long
 
     suspend fun getHistoryByMangaId(mangaId: Long): List<History>

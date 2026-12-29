@@ -2,9 +2,25 @@
 
 [![构建与测试](https://github.com/Tavion619/YueJie/actions/workflows/build.yml/badge.svg)](https://github.com/Tavion619/YueJie/actions/workflows/build.yml) · [版本下载](https://github.com/Tavion619/YueJie/releases) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/Tavion619/YueJie/issues/new/choose) · [Apache 2.0](LICENSE)
 
-**阅界是一款面向自建 Komga 书库的 Android 漫画阅读器，基于 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/feadad5e1e2bf638be6e2ca317d11657b09d4596) 修改。** 本项目独立维护，不是 Mihon 或 Komga 的官方发行版，不提供漫画内容、公共服务器或账号。
+**阅界是一款面向自建 Komga 书库的 Android 漫画与电子书阅读器，基于 [Mihon v0.21.3](https://github.com/mihonapp/mihon/tree/feadad5e1e2bf638be6e2ca317d11657b09d4596) 修改。** 本项目独立维护，不是 Mihon 或 Komga 的官方发行版，不提供漫画内容、公共服务器或账号。
 
 YueJie is an independent, unofficial Android fork of Mihon v0.21.3 for readers who host their own Komga libraries.
+
+## 1.1.0-beta01 公开测试版
+
+[版本说明和下载](https://github.com/Tavion619/YueJie/releases/tag/v1.1.0-beta01) · [下载 ARM64 APK](https://github.com/Tavion619/YueJie/releases/download/v1.1.0-beta01/YueJie-1.1.0-beta01-fast-arm64-v8a.apk)
+
+本次仅提供 Android 8.0 及以上的 ARM64 Fast 测试签名包（`io.github.tavion619.yuejie.dev`），不覆盖正式包，也不会自动迁移数据。更新测试包前请备份，遇到签名冲突请勿直接卸载。
+
+- 书架按 Komga 实际媒体库切换，显示作品数、作者和电子书目录章数。
+- 书架、详情页与历史优先接续最近访问的漫画章节，包括已经读完的章节。条漫图片内的停留位置保存在本机，不跨设备同步。
+
+## 电子书
+
+- Komga 文字型 EPUB 使用 Readium 阅读，支持分页、连续滚动、书内目录和离线文件。图像型书籍仍可走漫画阅读器。
+- 在「更多 → 本地书库」导入 EPUB、TXT 或 Markdown。文本按章节标题分节，Markdown 只识别标题，不渲染嵌入的网页。导入会在应用私有目录保留副本，卸载会清除副本。
+- 点击中央 → 工具：书签、全文搜索、阅读辅助。长按文字可复制、高亮、记笔记。自动滚动在滚动模式下可用，触屏暂停。
+- 只有 Komga 阅读位置参与服务器同步。书签、笔记、统计与本地书不上传。隐私阅读不记录新进度、标记与阅读时长。在线全文搜索可能逐章请求正文，建议使用已下载版本。
 
 ## 从书架到阅读
 

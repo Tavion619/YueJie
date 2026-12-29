@@ -52,6 +52,7 @@ class WebtoonPageHolder(
      * adapter would create more views to fill the screen, which is not wanted.
      */
     private lateinit var progressContainer: ViewGroup
+    internal val loading get() = !::progressContainer.isInitialized || progressContainer.isVisible
 
     /**
      * Error layout to show when the image fails to load.
@@ -252,6 +253,7 @@ class WebtoonPageHolder(
     private fun onImageDecoded() {
         progressContainer.isVisible = false
         removeErrorLayout()
+        page?.let(viewer::imageReady)
     }
 
     /**

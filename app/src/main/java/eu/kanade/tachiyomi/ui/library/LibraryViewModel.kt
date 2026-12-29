@@ -16,6 +16,7 @@ import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.applyFilters
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
@@ -25,7 +26,6 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -60,6 +61,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.interactor.GetBookmarkedChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.service.resumeFromHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -81,11 +83,14 @@ import kotlin.time.Duration.Companion.seconds
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class LibraryViewModel(
+    private val mediaStore: eu.kanade.tachiyomi.source.komga.KomgaServerStore,
+    private val shelfSync: eu.kanade.tachiyomi.source.komga.KomgaLibrarySync,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getTracksPerManga: GetTracksPerManga,
     private val getNextChapters: GetNextChapters,
+    private val getHistory: tachiyomi.domain.history.interactor.GetHistory,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getBookmarkedChaptersByMangaId: GetBookmarkedChaptersByMangaId,
     private val setReadStatus: SetReadStatus,
@@ -103,6 +108,15 @@ class LibraryViewModel(
     private val subscriberGate = SubscriberGate()
 
     private val searchQuery = MutableStateFlow<String?>(null)
+    private val mediaChoice = MutableStateFlow<String?>(null)
+
+    fun selectMedia(id: String?) {
+        if (selection.value.isEmpty()) mediaChoice.value = id
+    }
+
+    fun refreshMedia() {
+        viewModelScope.launch { shelfSync.sync() }
+    }
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
 
@@ -148,12 +162,23 @@ class LibraryViewModel(
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
         getCategories.subscribe(),
-        getFavoritesFlow(),
+        combine(getFavoritesFlow(), mediaStore.media, mediaChoice, ::Triple),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+    ) { searchQuery, categories, (favorites, indexes, choice), (tracksMap, trackingFilters), itemPreferences ->
+        fun membership(item: LibraryItem): String? {
+            val manga = item.libraryManga.manga
+            return indexes[manga.source]?.series?.get(manga.url.trimEnd('/'))
+        }
+        val names = indexes.values.flatMap { it.names.entries }.associate { it.toPair() }
+        val totals = favorites.groupingBy { membership(it) }.eachCount()
+        val tabs = names.entries.sortedBy { it.value }.map { (id, name) ->
+            MediaTab(id, name, totals[id] ?: 0)
+        }
+        val selected = choice?.takeIf { it in names } ?: tabs.firstOrNull()?.id
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
+            .let { items -> if (selected == null) items else items.filter { membership(it) == selected } }
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
@@ -168,6 +193,8 @@ class LibraryViewModel(
             isInitialized = true,
             showSystemCategory = showSystemCategory,
             categories = categories,
+            mediaTabs = tabs,
+            selectedMedia = selected,
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
@@ -490,7 +517,11 @@ class LibraryViewModel(
 
     suspend fun getNextUnreadChapter(manga: Manga): Chapter? {
         val chapters = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
-        return withContext(Dispatchers.Default) { chapters.getNextUnread(manga, downloadManager) }
+        val latest = getHistory.observeLastChapter(manga.id).first()
+        chapters.firstOrNull { it.id == latest }?.let { return it }
+        return withContext(Dispatchers.Default) {
+            chapters.applyFilters(manga, downloadManager).resumeFromHistory(manga, latest)
+        }
     }
 
     /**
@@ -776,7 +807,12 @@ class LibraryViewModel(
     )
 
     @Immutable
+    data class MediaTab(val id: String, val name: String, val count: Int)
+
+    @Immutable
     data class LibraryData(
+        val mediaTabs: List<MediaTab> = emptyList(),
+        val selectedMedia: String? = null,
         val isInitialized: Boolean = false,
         val showSystemCategory: Boolean = false,
         val categories: List<Category> = emptyList(),

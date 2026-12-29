@@ -446,6 +446,19 @@ class Downloader(
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
         try {
+            if (eu.kanade.tachiyomi.source.komga.isKomgaEpub(download.chapter.url)) {
+                pagesStarted.complete(Unit)
+                download.status = Download.State.DOWNLOADING
+                val book = tmpDir.findFile("book.epub") ?: checkNotNull(tmpDir.createFile("book.epub"))
+                book.openOutputStream().use { output ->
+                    (download.source as eu.kanade.tachiyomi.source.komga.KomgaSource)
+                        .downloadEpub(download.chapter.url, output)
+                }
+                check(tmpDir.renameTo(chapterDirname))
+                cache.addChapter(chapterDirname, mangaDir, download.manga)
+                download.status = Download.State.DOWNLOADED
+                return
+            }
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object

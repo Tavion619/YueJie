@@ -39,8 +39,8 @@ android {
         // YueJie has its own install and update lineage, separate from upstream Mihon.
         applicationId = "io.github.tavion619.yuejie"
 
-        versionCode = 41
-        versionName = "1.0.0"
+        versionCode = 42
+        versionName = "1.1.0-beta01"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -235,6 +235,12 @@ dependencies {
 
     // Compose
     implementation(libs.androidx.activity.compose)
+    implementation("androidx.fragment:fragment-compose:1.8.9")
+    // 3.4 copies WebView's potentially unmodifiable response headers before adding CORS.
+    val readiumVersion = "3.4.0"
+    implementation("org.readium.kotlin-toolkit:readium-shared:$readiumVersion")
+    implementation("org.readium.kotlin-toolkit:readium-streamer:$readiumVersion")
+    implementation("org.readium.kotlin-toolkit:readium-navigator:$readiumVersion")
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)
@@ -311,7 +317,7 @@ dependencies {
 
     // UI libraries
     implementation(libs.material)
-    implementation(libs.photoView)
+    // Readium Navigator already bundles PhotoView under the same package.
     implementation(libs.directionalViewPager) {
         exclude(group = "androidx.viewpager", module = "viewpager")
     }

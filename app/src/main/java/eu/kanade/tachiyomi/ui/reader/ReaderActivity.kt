@@ -209,6 +209,16 @@ class ReaderActivity : BaseActivity() {
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
 
+        viewModel.state.map { it.epubChapter }.filterNotNull().distinctUntilChanged().onEach { id ->
+            startActivity(
+                Intent(this, eu.kanade.tachiyomi.ui.reader.epub.EpubActivity::class.java).apply {
+                    putExtra("chapter", id)
+                    putExtra("manga", viewModel.mangaId)
+                },
+            )
+            finish()
+        }.launchIn(lifecycleScope)
+
         viewModel.state
             .map { it.initError }
             .distinctUntilChanged()
@@ -278,13 +288,25 @@ class ReaderActivity : BaseActivity() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!state.menuVisible && showPageNumber) {
+            val fade by readerPreferences.fadePageNumber.collectAsState()
+            val visible = remember { androidx.compose.runtime.mutableStateOf(true) }
+            androidx.compose.runtime.LaunchedEffect(state.currentPage, state.menuVisible, fade, showPageNumber) {
+                visible.value = true
+                if (fade && showPageNumber && !state.menuVisible) {
+                    kotlinx.coroutines.delay(2200)
+                    visible.value = false
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !state.menuVisible && showPageNumber && visible.value,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
                 ReaderPageIndicator(
                     currentPage = state.currentPage,
                     totalPages = state.totalPages,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding(),
+                    modifier = Modifier.navigationBarsPadding(),
                 )
             }
 
@@ -364,6 +386,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        (viewModel.state.value.viewer as? eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer)?.saveViewport()
         viewModel.saveHistory()
         super.onPause()
     }

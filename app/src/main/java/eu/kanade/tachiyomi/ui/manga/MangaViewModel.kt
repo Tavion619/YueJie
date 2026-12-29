@@ -45,7 +45,6 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
-import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
@@ -92,6 +91,7 @@ import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.service.calculateChapterGap
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.chapter.service.missingChaptersCount
+import tachiyomi.domain.chapter.service.resumeFromHistory
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetDuplicateLibraryManga
 import tachiyomi.domain.manga.interactor.GetMangaWithChapters
@@ -109,6 +109,7 @@ import kotlin.time.Duration.Companion.seconds
 @AssistedInject
 class MangaViewModel(
     @Assisted private val mangaId: Long,
+    private val getHistory: tachiyomi.domain.history.interactor.GetHistory,
     @Assisted private val isFromSource: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val context: Context,
@@ -249,13 +250,13 @@ class MangaViewModel(
         .onStart { emit(0 to false) }
 
     val state: StateFlow<State> = combine(
-        mangaAndChapters,
+        combine(mangaAndChapters, getHistory.observeLastChapter(mangaId), ::Pair),
         scanlators,
         trackers,
         combine(selectedChapterIds, queuedDownloadStates.pausedWhileUnsubscribed(), ::Pair),
         combine(dialog, isRefreshingData, ::Pair),
     ) {
-            mangaAndChapters,
+            (mangaAndChapters, lastVisited),
             (availableScanlators, excludedScanlators),
             (trackingCount, hasLoggedInTrackers),
             (selectedIds, downloads),
@@ -263,6 +264,7 @@ class MangaViewModel(
         ->
         State.Success(
             manga = mangaAndChapters.manga,
+            lastVisited = lastVisited,
             source = mangaAndChapters.source,
             isFromSource = isFromSource,
             chapters = mangaAndChapters.chapters.map { item ->
@@ -286,6 +288,7 @@ class MangaViewModel(
         // Composition would otherwise build these on first read, on the main thread, for every new state
         .onEach {
             it.processedChapters
+            it.resumeChapter
             it.chapterListItems
             it.isAnySelected
             it.selectedChapters
@@ -651,7 +654,7 @@ class MangaViewModel(
      */
     fun getNextUnreadChapter(): Chapter? {
         val successState = successState ?: return null
-        return successState.chapters.getNextUnread(successState.manga)
+        return successState.resumeChapter
     }
 
     private fun getUnreadChapters(): List<Chapter> {
@@ -1109,7 +1112,12 @@ class MangaViewModel(
             val isRefreshingData: Boolean = false,
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
+            val lastVisited: Long? = null,
         ) : State {
+            val resumeChapter by lazy {
+                chapters.firstOrNull { it.chapter.id == lastVisited }?.chapter
+                    ?: processedChapters.map { it.chapter }.resumeFromHistory(manga, null)
+            }
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
             }

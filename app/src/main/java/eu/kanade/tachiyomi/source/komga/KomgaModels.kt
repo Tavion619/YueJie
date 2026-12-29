@@ -15,6 +15,12 @@ data class KomgaSeriesPageDto(
 )
 
 @Serializable
+data class KomgaMediaLibrary(val id: String, val name: String)
+
+@Serializable
+data class MediaIndex(val names: Map<String, String>, val series: Map<String, String>)
+
+@Serializable
 data class KomgaSeriesDto(
     val id: String,
     val libraryId: String = "",
@@ -74,6 +80,7 @@ data class KomgaBookMediaDto(
     val mediaType: String? = null,
     val pagesCount: Int = 0,
     val mediaProfile: String? = null,
+    val epubDivinaCompatible: Boolean = false,
     val status: String? = null,
 )
 

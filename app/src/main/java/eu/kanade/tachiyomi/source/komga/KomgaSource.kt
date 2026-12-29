@@ -84,7 +84,20 @@ class KomgaSource(
 
     override fun getFilterList(): FilterList = FilterList()
 
-    private suspend fun fetchSeries(page: Int, query: String?, sort: String): MangasPage {
+    internal suspend fun mediaLibraries() = apiGet(
+        apiUrl("api", "v1", "libraries"),
+        ListSerializer(KomgaMediaLibrary.serializer()),
+    )
+
+    internal suspend fun shelfPage(page: Int, memberships: MutableMap<String, String>) =
+        fetchSeries(page, null, "name,asc", memberships)
+
+    private suspend fun fetchSeries(
+        page: Int,
+        query: String?,
+        sort: String,
+        memberships: MutableMap<String, String>? = null,
+    ): MangasPage {
         val url = apiUrl("api", "v1", "series") {
             addQueryParameter("page", (page - 1).coerceAtLeast(0).toString())
             addQueryParameter("size", PAGE_SIZE.toString())
@@ -93,6 +106,7 @@ class KomgaSource(
             if (!query.isNullOrBlank()) addQueryParameter("search", query)
         }
         val result = apiGet(url, KomgaSeriesPageDto.serializer())
+        if (memberships != null) result.content.forEach { memberships["/api/v1/series/${it.id}"] = it.libraryId }
         val hasNextPage = if (result.totalPages > 0) {
             page < result.totalPages
         } else {
@@ -128,8 +142,6 @@ class KomgaSource(
         }
         val books = apiGet(url, KomgaBookListDto.serializer()).content
         return books
-            // Komga does not expose page images for EPUB books, so they cannot be read here.
-            .filterNot { it.media.mediaProfile.equals("EPUB", ignoreCase = true) }
             .sortedWith(
                 compareBy<KomgaBookDto>(
                     { it.metadata.numberSort ?: it.number.toDouble() },
@@ -140,6 +152,20 @@ class KomgaSource(
     }
 
     // Pages
+
+    internal suspend fun downloadEpub(path: String, output: java.io.OutputStream) {
+        require(isKomgaEpub(path))
+        val url = "$baseUrl${path.substringBefore('#')}/file"
+        client.newCall(GET(url, headers)).awaitSuccess().use { response ->
+            val input = response.body.byteStream().buffered()
+            input.mark(4)
+            check(input.read() == 80 && input.read() == 75 && input.read() == 3 && input.read() == 4) { "无效的 EPUB 文件" }
+            input.reset()
+            val count = input.copyTo(output)
+            val length = response.body.contentLength()
+            check(length < 0 || count == length) { "EPUB 文件下载不完整" }
+        }
+    }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val bookId = chapter.url.substringAfterLast('/')
@@ -220,7 +246,7 @@ class KomgaSource(
     }
 
     private fun KomgaBookDto.toSChapter(): SChapter = SChapter.create().apply {
-        url = "/api/v1/books/$id"
+        url = readerPath()
         name = metadata.title?.takeIf { it.isNotBlank() }
             ?: name.ifBlank { number.toString() }
         chapter_number = (metadata.numberSort ?: number.toDouble()).toFloat()

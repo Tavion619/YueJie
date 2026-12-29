@@ -15,6 +15,11 @@ CREATE TABLE history(
 CREATE INDEX history_manga_id_index ON history(manga_id);
 CREATE INDEX history_read_at_index ON history(read_at);
 
+latestChapterForManga:
+SELECT chapter_id FROM history
+WHERE manga_id = :mangaId AND read_at IS NOT NULL
+ORDER BY read_at DESC, id DESC LIMIT 1;
+
 getHistoryByMangaId:
 SELECT id, chapter_id, read_at, read_duration
 FROM history

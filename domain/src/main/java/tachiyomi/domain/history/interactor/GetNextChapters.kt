@@ -3,7 +3,7 @@ package tachiyomi.domain.history.interactor
 import dev.zacsweers.metro.Inject
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.service.getChapterSort
+import tachiyomi.domain.chapter.service.getChapterReadingOrder
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import kotlin.math.max
@@ -23,7 +23,7 @@ class GetNextChapters(
     suspend fun await(mangaId: Long, onlyUnread: Boolean = true): List<Chapter> {
         val manga = getManga.await(mangaId) ?: return emptyList()
         val chapters = getChaptersByMangaId.await(mangaId, applyScanlatorFilter = true)
-            .sortedWith(getChapterSort(manga, sortDescending = false))
+            .sortedWith(getChapterReadingOrder(manga))
 
         return if (onlyUnread) {
             chapters.filterNot { it.read }
@@ -41,18 +41,7 @@ class GetNextChapters(
         val currChapterIndex = chapters.indexOfFirst { it.id == fromChapterId }
         val nextChapters = chapters.subList(max(0, currChapterIndex), chapters.size)
 
-        if (onlyUnread) {
-            return nextChapters
-        }
-
-        // The "next chapter" is either:
-        // - The current chapter if it isn't completely read
-        // - The chapters after the current chapter if the current one is completely read
-        val fromChapter = chapters.getOrNull(currChapterIndex)
-        return if (fromChapter != null && !fromChapter.read) {
-            nextChapters
-        } else {
-            nextChapters.drop(1)
-        }
+        // History resumes the last visit, including rereads. Downloads still request only unread items.
+        return if (!onlyUnread && currChapterIndex < 0) emptyList() else nextChapters
     }
 }

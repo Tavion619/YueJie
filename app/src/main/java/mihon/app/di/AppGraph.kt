@@ -106,6 +106,7 @@ interface AppGraph : ViewModelGraph {
     val extensionStoreRepository: ExtensionStoreRepository
 
     val sourceManager: SourceManager
+    val epubLibrary: eu.kanade.tachiyomi.ui.reader.epub.EpubLibrary
     val komgaServerStore: KomgaServerStore
     val komgaLibrarySync: KomgaLibrarySync
     val trackerManager: TrackerManager

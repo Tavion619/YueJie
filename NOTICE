@@ -1,0 +1,20 @@
+YueJie (阅界)
+
+Based on Mihon https://github.com/mihonapp/mihon (Apache License 2.0).
+Copyright 2015 Javier Tomas
+Copyright 2024 Mihon Open Source Project
+
+The EPUB implementation adapts the publication loading, HTTP transport and
+locator synchronization patterns from Koharia, commit f51cb99, modified for
+YueJie's Komga account, downloads, reader routing and glass controls.
+https://github.com/Mister-album/Koharia (Apache License 2.0)
+
+Koharia is a derivative work based on Mihon, originally created by Javier Tomas
+and later maintained and extended by Mihon contributors. Koharia-specific
+modifications include rebranding, Komga integration and offline downloads.
+Koharia is an independent third-party project and is not affiliated with,
+endorsed by, or maintained by the Mihon project or the Komga project.
+
+EPUB rendering uses Readium Kotlin Toolkit 3.4.0:
+https://github.com/readium/kotlin-toolkit
+YueJie is independently maintained and is not an official release of these projects.

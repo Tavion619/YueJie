@@ -8,6 +8,8 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
@@ -29,6 +31,12 @@ class HistoryRepositoryImpl(
             .history(query, HistoryMapper::mapHistoryWithRelations)
             .subscribeToList()
     }
+
+    override fun observeLastChapter(mangaId: Long): Flow<Long?> = database.historyQueries
+        .latestChapterForManga(mangaId)
+        .subscribeToList()
+        .map { it.firstOrNull() }
+        .distinctUntilChanged()
 
     override suspend fun getLastHistory(): HistoryWithRelations? {
         return database.historyViewQueries

@@ -232,7 +232,13 @@ internal class HttpPageLoader(
 
             if (force || !chapterCache.isImageInCache(imageUrl)) {
                 page.status = Page.State.DownloadImage
-                val imageResponse = source.getImage(page)
+                val imageResponse = try {
+                    source.getImage(page)
+                } catch (e: java.io.IOException) {
+                    if (e !is java.net.SocketTimeoutException && e !is java.net.SocketException) throw e
+                    kotlinx.coroutines.delay(650L)
+                    source.getImage(page)
+                }
                 chapterCache.putImageToCache(imageUrl, imageResponse)
             }
 

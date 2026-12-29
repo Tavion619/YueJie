@@ -4,8 +4,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.app.di.appGraph
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
@@ -36,14 +43,24 @@ internal fun LibraryCompactGrid(
             contentType = { "library_compact_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga
+            val library = LocalContext.current.appGraph.epubLibrary
+            val owner = LocalLifecycleOwner.current
+            val label = key(manga.id, manga.source) {
+                produceState<String?>(null, owner, manga.lastUpdate, libraryItem.libraryManga.totalChapters) {
+                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        value = library.shelfLabel(manga.id, manga.source) { value = "电子书" }
+                    }
+                }.value
+            }
             MangaCompactGridItem(
                 isSelected = manga.id in selection,
                 title = manga.title.takeIf { showTitle },
                 subtitle = buildString {
-                    append(stringResource(MR.strings.library_chapter_count, libraryItem.libraryManga.totalChapters))
-                    if (libraryItem.sourceName.isNotBlank()) {
-                        append(" · ${libraryItem.sourceName.replaceFirstChar { it.uppercase() }}")
-                    }
+                    append(
+                        label
+                            ?: stringResource(MR.strings.library_chapter_count, libraryItem.libraryManga.totalChapters),
+                    )
+                    manga.author?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" · $it") }
                 },
                 coverData = MangaCover(
                     mangaId = manga.id,
@@ -55,11 +72,13 @@ internal fun LibraryCompactGrid(
                 coverBadgeStart = null,
                 coverBadgeEnd = {
                     DownloadsBadge(count = libraryItem.badges.downloadCount)
-                    UnreadBadge(count = libraryItem.badges.unreadCount)
+                    if (label == null) UnreadBadge(count = libraryItem.badges.unreadCount)
                 },
                 onLongClick = { onLongClick(libraryItem.libraryManga) },
                 onClick = { onClick(libraryItem.libraryManga) },
-                onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
+                onClickContinueReading = if (onClickContinueReading != null &&
+                    libraryItem.libraryManga.totalChapters > 0
+                ) {
                     { onClickContinueReading(libraryItem.libraryManga) }
                 } else {
                     null

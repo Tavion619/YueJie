@@ -308,7 +308,7 @@ private fun MangaScreenSmallImpl(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val nextChapter = remember(chapters) { chapters.nextChapterForCta() }
+    val nextChapter = state.resumeChapter
 
     Scaffold(
         topBar = {
@@ -368,7 +368,7 @@ private fun MangaScreenSmallImpl(
                             chapterListState.firstVisibleItemScrollOffset <= topTolerancePx
                     }
                 }
-                val isFABVisible = isAtTop && state.hasUnreadChapters && !isAnySelected && nextChapter != null
+                val isFABVisible = isAtTop && nextChapter != null && !isAnySelected
                 AnimatedVisibility(
                     visible = isFABVisible,
                     enter = fadeIn(tween(durationMillis = 180)) +
@@ -377,7 +377,8 @@ private fun MangaScreenSmallImpl(
                         slideOutVertically(tween(durationMillis = 160)) { it / 3 },
                 ) {
                     MangaReaderCta(
-                        hasReadChapters = state.hasReadChapters,
+                        hasReadChapters =
+                        state.hasReadChapters || state.lastVisited != null || (nextChapter?.lastPageRead ?: 0) > 0,
                         chapterLabel = nextChapter?.let {
                             stringResource(
                                 MR.strings.chapter_number_label,
@@ -426,7 +427,6 @@ private fun MangaScreenSmallImpl(
                             isTabletUi = false,
                             appBarPadding = topPadding,
                             manga = state.manga,
-                            source = remember { state.source },
                             isStubSource = remember { state.source is StubSource },
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
@@ -472,14 +472,16 @@ private fun MangaScreenSmallImpl(
                     }
 
                     // In landscape the floating card would cover the synopsis, so render it inline in the scroll content.
-                    if (isLandscape && state.hasUnreadChapters && !isAnySelected) {
+                    if (isLandscape && nextChapter != null && !isAnySelected) {
                         item(
                             key = MangaScreenItem.READER_CTA,
                             contentType = MangaScreenItem.READER_CTA,
                         ) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 MangaReaderCta(
-                                    hasReadChapters = state.hasReadChapters,
+                                    hasReadChapters =
+                                    state.hasReadChapters || state.lastVisited != null ||
+                                        (nextChapter?.lastPageRead ?: 0) > 0,
                                     chapterLabel = nextChapter?.let {
                                         stringResource(
                                             MR.strings.chapter_number_label,
@@ -598,7 +600,7 @@ fun MangaScreenLargeImpl(
         onAllChapterSelected(false)
     }
 
-    val nextChapter = remember(chapters) { chapters.nextChapterForCta() }
+    val nextChapter = state.resumeChapter
 
     Scaffold(
         topBar = {
@@ -665,7 +667,6 @@ fun MangaScreenLargeImpl(
                             isTabletUi = true,
                             appBarPadding = contentPadding.calculateTopPadding(),
                             manga = state.manga,
-                            source = remember { state.source },
                             isStubSource = remember { state.source is StubSource },
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
@@ -696,10 +697,12 @@ fun MangaScreenLargeImpl(
                                 onEditNotes = onEditNotesClicked,
                             )
                         }
-                        if (state.hasUnreadChapters && !isAnySelected) {
+                        if (nextChapter != null && !isAnySelected) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 MangaReaderCta(
-                                    hasReadChapters = state.hasReadChapters,
+                                    hasReadChapters =
+                                    state.hasReadChapters || state.lastVisited != null ||
+                                        (nextChapter?.lastPageRead ?: 0) > 0,
                                     chapterLabel = nextChapter?.let {
                                         stringResource(
                                             MR.strings.chapter_number_label,
@@ -830,6 +833,20 @@ private fun LazyListScope.sharedChapterItems(
         val haptic = LocalHapticFeedback.current
         val tokens = LocalGlassTokens.current
         val isFirst = index == 0
+        if (item is ChapterList.Item && !isAnyChapterSelected &&
+            eu.kanade.tachiyomi.source.komga.isKomgaEpub(item.chapter.url)
+        ) {
+            var manage by androidx.compose.runtime.remember(item.id) {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            Column(Modifier.fillMaxWidth()) {
+                eu.kanade.tachiyomi.ui.reader.epub.BookContents(manga.id, item.chapter, chapters.size == 1)
+                eu.kanade.presentation.glass.GlassChip(if (manage) "收起管理" else "整书管理与下载") {
+                    manage = !manage
+                }
+            }
+            if (!manage) return@itemsIndexed
+        }
         val isLast = index == chapters.lastIndex
         val rowShape = RoundedCornerShape(
             topStart = if (isFirst) 22.dp else 0.dp,
@@ -1008,13 +1025,6 @@ private fun MangaReaderCta(
  * Resolves the chapter shown by the continue-reading CTA. The same chapter is passed to the
  * click callback so the displayed label and the opened chapter can never diverge.
  */
-private fun List<ChapterList.Item>.nextChapterForCta(): Chapter? =
-    (
-        firstOrNull { !it.chapter.read && it.chapter.lastPageRead > 0L }
-            ?: firstOrNull { !it.chapter.read }
-            ?: firstOrNull()
-        )?.chapter
-
 private fun onChapterItemClick(
     chapterItem: ChapterList.Item,
     isAnyChapterSelected: Boolean,

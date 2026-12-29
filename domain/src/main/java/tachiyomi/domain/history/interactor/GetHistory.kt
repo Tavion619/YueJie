@@ -11,6 +11,8 @@ class GetHistory(
     private val repository: HistoryRepository,
 ) {
 
+    fun observeLastChapter(mangaId: Long): Flow<Long?> = repository.observeLastChapter(mangaId)
+
     suspend fun await(mangaId: Long): List<History> {
         return repository.getHistoryByMangaId(mangaId)
     }

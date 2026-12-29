@@ -4,6 +4,27 @@ import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
+private val komgaSeries = Regex("/api/v1/series/[A-Za-z0-9_-]+")
+
+/** Reading order is independent of the direction selected for the details screen. */
+fun getChapterReadingOrder(manga: Manga): Comparator<Chapter> {
+    // KomgaSource stores numberSort ascending, unlike Mihon's newest-first source convention.
+    // Use the persisted index, including for downloaded chapters without a live source.
+    if (manga.sorting == Manga.CHAPTER_SORTING_SOURCE && komgaSeries.matches(manga.url)) {
+        return compareBy { it.sourceOrder }
+    }
+    return Comparator(getChapterSort(manga, sortDescending = false))
+}
+
+/** Use the visit, not the largest page number or the first unfinished chapter in display order. */
+fun List<Chapter>.resumeFromHistory(manga: Manga, lastVisited: Long?): Chapter? {
+    firstOrNull { it.id == lastVisited }?.let { return it }
+    val order = getChapterReadingOrder(manga)
+    return filter { !it.read && it.lastPageRead > 0 }.minWithOrNull(order)
+        ?: filterNot { it.read }.minWithOrNull(order)
+        ?: minWithOrNull(order)
+}
+
 fun getChapterSort(
     manga: Manga,
     sortDescending: Boolean = manga.sortDescending(),

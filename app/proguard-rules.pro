@@ -1,5 +1,11 @@
 -dontobfuscate
 
+# Readium's page scripts invoke these by name, outside the JVM call graph.
+-keepattributes RuntimeVisibleAnnotations
+-keepclassmembers class org.readium.r2.navigator.** {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
 # Injekt reads the injected type from the generic superclass of its type tokens
 -keepattributes Signature
 -keep,allowshrinking class * extends uy.kohesive.injekt.api.FullTypeReference

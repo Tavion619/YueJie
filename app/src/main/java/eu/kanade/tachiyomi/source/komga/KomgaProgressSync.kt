@@ -61,6 +61,7 @@ class KomgaProgressSync(
         .build()
 
     suspend fun sync(manga: Manga, chapter: Chapter) {
+        if (isKomgaEpub(chapter.url)) return
         val server = serverFor(manga.source) ?: return
         val number = chapter.chapterNumber.toDouble()
         if (number <= 0.0) return
@@ -78,7 +79,7 @@ class KomgaProgressSync(
         library.forEach { item ->
             val server = serverFor(item.manga.source) ?: return@forEach
             val lastRead = getChaptersByMangaId.await(item.manga.id)
-                .filter { it.read }
+                .filter { it.read && !isKomgaEpub(it.url) }
                 .maxOfOrNull { it.chapterNumber.toDouble() }
                 ?: return@forEach
             if (lastRead > 0.0) {

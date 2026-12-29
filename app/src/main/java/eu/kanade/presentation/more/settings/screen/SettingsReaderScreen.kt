@@ -113,6 +113,10 @@ object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.showPageNumber,
                     title = stringResource(MR.strings.pref_show_page_number),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.fadePageNumber,
+                    title = "翻页后自动淡出页码",
+                ),
             ),
         )
     }

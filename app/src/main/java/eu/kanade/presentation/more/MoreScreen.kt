@@ -75,6 +75,9 @@ fun MoreScreen(
                 }
             }
             item {
+                eu.kanade.tachiyomi.ui.reader.epub.ImportShelf()
+            }
+            item {
                 val downloadQueueState = downloadQueueStateProvider()
                 val subtitle = when (downloadQueueState) {
                     DownloadQueueState.Stopped -> stringResource(MR.strings.more_download_empty)

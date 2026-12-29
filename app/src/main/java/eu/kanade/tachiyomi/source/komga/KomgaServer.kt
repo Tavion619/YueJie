@@ -71,13 +71,33 @@ class KomgaServerStore(
     }
 
     private val serversPreference = preferenceStore.getString("komga_servers", "[]")
+    private val mediaCache = preferenceStore.getString("komga_media_index_v1", "{}")
+
+    private fun KomgaServer.mediaKey() = UUID.nameUUIDFromBytes(
+        "$id\n$normalizedUrl\n$username".toByteArray(),
+    ).toString()
+
+    private fun indexes(raw: String): Map<String, MediaIndex> = runCatching {
+        json.decodeFromString<Map<String, MediaIndex>>(raw)
+    }.getOrDefault(emptyMap())
+
+    @Synchronized
+    internal fun saveMedia(server: KomgaServer, libraries: List<KomgaMediaLibrary>?, series: Map<String, String>) {
+        val valid = getServers().map { it.mediaKey() }.toSet()
+        val key = server.mediaKey()
+        if (key !in valid) return
+        val all = indexes(mediaCache.get()).filterKeys { it in valid }.toMutableMap()
+        val names = libraries?.associate { it.id to it.name.trim() } ?: all[key]?.names ?: return
+        if (series.values.any { it !in names }) return
+        all[key] = MediaIndex(names, series)
+        mediaCache.set(json.encodeToString(all.toMap()))
+    }
     private val loggedInPreference = preferenceStore.getBoolean("komga_logged_in", false)
 
     /**
-     * Series whose books are all EPUB (or otherwise have no readable pages). Komga cannot serve
-     * page images for them, so they are kept off the shelf and not re-fetched on every launch.
+     * Re-evaluate the old exclusion list once: it also contained valid EPUB titles.
      */
-    private val unreadableSeriesPreference = preferenceStore.getString("komga_unreadable_series", "")
+    private val unreadableSeriesPreference = preferenceStore.getString("komga_unreadable_series_v2", "")
 
     /**
      * Komga issues a long lived session cookie after any successful Basic auth. If those cookies
@@ -92,6 +112,18 @@ class KomgaServerStore(
     }
 
     val servers: Flow<List<KomgaServer>> = serversPreference.changes().map(::decode)
+
+    internal val media = combine(servers, mediaCache.changes()) { configured, raw ->
+        val saved = indexes(raw)
+        configured.mapNotNull { server ->
+            val key = server.mediaKey()
+            val index = saved[key] ?: return@mapNotNull null
+            server.sourceId to MediaIndex(
+                index.names.mapKeys { "$key:${it.key}" },
+                index.series.mapValues { "$key:${it.value}" },
+            )
+        }.toMap()
+    }.distinctUntilChanged()
 
     /**
      * Whether the app has been unlocked through a successful Komga login.

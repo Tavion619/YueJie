@@ -176,7 +176,7 @@ class SyncChaptersWithSource(
 
         val readChapterNumbers = dbChapters
             .asSequence()
-            .filter { it.read && it.isRecognizedNumber }
+            .filter { it.read && it.isRecognizedNumber && !eu.kanade.tachiyomi.source.komga.isKomgaEpub(it.url) }
             .map { it.chapterNumber }
             .toSet()
 
@@ -198,7 +198,9 @@ class SyncChaptersWithSource(
         val toAdd = newChapters.map { toAddItem ->
             var chapter = toAddItem.copy(dateFetch = nowInstant + (itemCount--).milliseconds)
 
-            if (chapter.chapterNumber in readChapterNumbers && markDuplicateAsRead) {
+            if (chapter.chapterNumber in readChapterNumbers && markDuplicateAsRead &&
+                !eu.kanade.tachiyomi.source.komga.isKomgaEpub(chapter.url)
+            ) {
                 changedOrDuplicateReadUrls.add(chapter.url)
                 chapter = chapter.copy(read = true)
             }

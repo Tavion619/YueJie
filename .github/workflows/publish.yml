@@ -22,10 +22,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta[0-9]+)?$ ]]
           grep -Fq "versionName = \"$version\"" app/build.gradle.kts
           awk -v v="$version" '/^## / { if (show) exit; show=($2==v); next } show' CHANGELOG.md > notes
           test -s notes
+          if [[ "$version" == *-beta* ]]; then
+            apk="YueJie-$version-fast-arm64-v8a.apk"
+            digest=$(sed -n 's/^- APK SHA-256：`\([0-9a-f]\{64\}\)`.*$/\1/p' notes)
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/$apk?ref=release-assets%2F$GITHUB_REF_NAME" > "$apk"
+            printf '%s  %s\n' "$digest" "$apk" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+              --title "阅界 $GITHUB_REF_NAME · 电子书、媒体库与漫画续读" --notes-file notes "$apk" SHA256SUMS
+            exit 0
+          fi
           echo '仅在附件出现签名 APK 和 SHA256SUMS 后才提供安装包。' >> notes
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "阅界 $GITHUB_REF_NAME" --notes-file notes
   binaries:

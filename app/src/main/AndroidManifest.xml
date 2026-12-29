@@ -151,6 +151,8 @@
                 android:resource="@xml/searchable" />
         </activity>
 
+        <activity android:name=".ui.reader.epub.EpubActivity" android:exported="false" />
+
         <activity
             android:name=".ui.reader.ReaderActivity"
             android:exported="false"
