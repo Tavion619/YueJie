@@ -247,7 +247,10 @@ class MainActivity : BaseActivity() {
                         // Set start screen
                         handleIntentAction(intent, navigator)
                         // Import the Komga server library directly into the local shelf
-                        lifecycleScope.launch(Dispatchers.IO) { komgaLibrarySync.syncOnLaunch() }
+                        lifecycleScope.launch {
+                            kotlinx.coroutines.android.awaitFrame()
+                            kotlinx.coroutines.withContext(Dispatchers.IO) { komgaLibrarySync.syncOnLaunch() }
+                        }
                     }
                 }
 

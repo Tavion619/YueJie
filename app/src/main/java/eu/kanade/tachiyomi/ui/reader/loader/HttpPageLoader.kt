@@ -57,6 +57,7 @@ internal class HttpPageLoader(
     private val downloadJobs = ConcurrentHashMap<Int, Request>()
 
     private val lastRequest = java.util.concurrent.atomic.AtomicLong()
+    private val lastIndexRequested = java.util.concurrent.atomic.AtomicInteger(-1)
     override var isLocal: Boolean = false
 
     /**
@@ -197,12 +198,20 @@ internal class HttpPageLoader(
         // When loading ahead isn't allowed, only the pages around the one being read load
         val now = android.os.SystemClock.uptimeMillis()
         val previous = lastRequest.getAndSet(now)
-        val range = preloadWindow(index, size, canLoadAhead(), now - previous in 1..400)
+        val delta = index - lastIndexRequested.getAndSet(index)
+        val backward = delta == -1
+        val range = preloadWindow(index, size, canLoadAhead(), now - previous in 1..400, backward)
         val chunks = buildList {
             add(items[index])
-            if (index > range.first) add(items[index - 1])
-            for (i in index + 1..range.last) add(items[i])
-            for (i in index - 2 downTo range.first) add(items[i])
+            if (backward) {
+                if (index < range.last) add(items[index + 1])
+                for (i in index - 1 downTo range.first) add(items[i])
+                for (i in index + 2..range.last) add(items[i])
+            } else {
+                if (index > range.first) add(items[index - 1])
+                for (i in index + 1..range.last) add(items[i])
+                for (i in index - 2 downTo range.first) add(items[i])
+            }
         }.rollingChunked(chunkStartSize, chunkEndSize)
 
         // Every visible page holder calls loadPage, so this runs concurrently
@@ -301,7 +310,13 @@ internal class PreviewGate {
     }
 }
 
-internal fun preloadWindow(index: Int, size: Int, unrestricted: Boolean, fast: Boolean): IntRange {
+internal fun preloadWindow(
+    index: Int,
+    size: Int,
+    unrestricted: Boolean,
+    fast: Boolean,
+    backward: Boolean = false,
+): IntRange {
     require(index in 0 until size)
     val ahead = when {
         !unrestricted -> 0
@@ -309,5 +324,7 @@ internal fun preloadWindow(index: Int, size: Int, unrestricted: Boolean, fast: B
         else -> 7
     }
     val back = if (unrestricted) 3 else 0
-    return (index - back).coerceAtLeast(0)..(index + ahead).coerceAtMost(size - 1)
+    val left = if (backward) ahead else back
+    val right = if (backward) back else ahead
+    return (index - left).coerceAtLeast(0)..(index + right).coerceAtMost(size - 1)
 }

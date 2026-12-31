@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -403,7 +404,7 @@ class EpubActivity : BaseActivity() {
                 }
                 val requested = intent.getStringExtra("tocHref")?.let { href ->
                     optional {
-                        val link = opened.publication.contentsLinks().first { it.url().toString() == href }
+                        val link = opened.outline.first.first { it.url().toString() == href }
                         opened.publication.locatorFromLink(link)
                     }
                 }
@@ -776,7 +777,7 @@ class EpubActivity : BaseActivity() {
                 return true
             }
         })
-        sections = opened.publication.contentsLinks().groupBy { resourceKey(it.url().toString()) }
+        sections = opened.outline.first.groupBy { resourceKey(it.url().toString()) }
         if (!opened.progress.privateMode) {
             val key = opened.progress.key
             pagedPace.previous = settings.getLong("$key.paged", 0)
@@ -820,10 +821,19 @@ class EpubActivity : BaseActivity() {
                 }
             }
             val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
+            val unsubscribe = opened.progress.observePending { wake.trySend(Unit) }
             try {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     while (book === opened && !failed) {
-                        kotlinx.coroutines.withTimeoutOrNull(15000L) { wake.receive() }
+                        if (!opened.progress.hasPending()) {
+                            wake.receive()
+                            continue
+                        }
+                        if (registered && connectivity.activeNetwork == null) {
+                            wake.receive()
+                        } else {
+                            kotlinx.coroutines.withTimeoutOrNull(15000L) { wake.receive() }
+                        }
                         if (book !== opened || failed ||
                             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                         ) {
@@ -838,6 +848,7 @@ class EpubActivity : BaseActivity() {
                 }
             } finally {
                 if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
+                unsubscribe()
                 wake.close()
             }
         }
@@ -1088,7 +1099,7 @@ class EpubActivity : BaseActivity() {
                     }
                 }
                 val title = remember(current?.href, activeSection) {
-                    opened.publication.contentsLinks().firstOrNull {
+                    opened.outline.first.firstOrNull {
                         if (activeSection != null) {
                             it.url().toString() == activeSection
                         } else {
@@ -1451,8 +1462,7 @@ class EpubActivity : BaseActivity() {
     @Composable
     private fun Contents(opened: Book) {
         val entries = remember(opened) {
-            fun flatten(links: List<Link>): List<Link> = links.flatMap { listOf(it) + flatten(it.children) }
-            flatten(opened.publication.tableOfContents).ifEmpty { opened.publication.readingOrder }
+            opened.outline.first
         }
         val urls = remember(entries) { entries.map { it.url().toString() } }
         val byResource = remember(urls) { urls.indices.groupBy { resourceKey(urls[it]) } }
@@ -1513,64 +1523,97 @@ class EpubActivity : BaseActivity() {
                     ?: sectionFormat.format(index + 1)
             }
         }
-        val filtered = remember(query, titles, entries) {
+        val levels = opened.outline.second
+        val folded = remember(opened) { mutableStateOf(emptySet<Int>()) }
+        val filtered = remember(query, titles, entries, folded.value) {
             val term = query.trim()
-            entries.withIndex().filter { titles[it.index].contains(term, true) }
+            val indices = if (term.isEmpty()) {
+                visibleSections(levels, folded.value)
+            } else {
+                titles.indices.filter { titles[it].contains(term, true) }
+            }
+            indices.map { IndexedValue(it, entries[it]) }
         }
         val browsing = rememberLazyListState((active - 2).coerceAtLeast(0))
         val results = rememberLazyListState()
         val state = if (query.isBlank()) browsing else results
-        LaunchedEffect(active) {
-            if (active >= 0 &&
-                browsing.layoutInfo.visibleItemsInfo.none { it.index == active }
-            ) {
-                browsing.scrollToItem((active - 2).coerceAtLeast(0))
+        eu.kanade.tachiyomi.ui.base.activity.MotionHint(state.isScrollInProgress)
+        LaunchedEffect(active, query.isBlank()) {
+            if (query.isBlank() && active >= 0) {
+                val row = filtered.indexOfFirst { it.index == active }
+                if (row < 0) {
+                    folded.value = emptySet()
+                    browsing.scrollToItem((active - 2).coerceAtLeast(0))
+                } else if (browsing.layoutInfo.visibleItemsInfo.none { it.index == row }) {
+                    browsing.scrollToItem((row - 2).coerceAtLeast(0))
+                }
             }
         }
         LaunchedEffect(query) { if (query.isNotBlank()) results.scrollToItem(0) }
         if (filtered.isEmpty()) Text(controlText(AppR.string.yj_no_match))
         LazyColumn(Modifier.fillMaxSize(), state = state) {
-            itemsIndexed(filtered) { _, (index, link) ->
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        val title = titles[index]
-                        append(title)
-                        val term = query.trim()
-                        val start = title.indexOf(term, ignoreCase = true)
-                        if (term.isNotEmpty() && start >= 0) {
-                            addStyle(
-                                androidx.compose.ui.text.SpanStyle(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    background = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                ),
-                                start,
-                                start + term.length,
-                            )
-                        }
-                    },
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = index == active }.clickable {
-                        seekJob?.cancel()
-                        touched = true
-                        clearAnchor()
-                        strip?.reset()
-                        val origin = current
-                        if (navigator?.go(link) == true) {
-                            returnPoint = origin
-                            requestedSection = link.url().toString()
-                            current?.href?.toString()?.let { path ->
-                                if (resourceKey(path) == resourceKey(link.url().toString())) refreshSection(path)
+            itemsIndexed(filtered, key = { _, entry -> entry.index }) { _, (index, link) ->
+                Row(Modifier.fillMaxWidth().padding(start = (levels[index].coerceAtMost(3) * 6).dp)) {
+                    if (query.isBlank() && (levels.getOrNull(index + 1) ?: 0) > levels[index]) {
+                        val closed = index in folded.value
+                        val action = controlText(
+                            if (closed) AppR.string.yj_outline_expand else AppR.string.yj_outline_collapse,
+                        )
+                        Text(
+                            if (closed) "+" else "−",
+                            Modifier.width(48.dp).heightIn(min = 48.dp).semantics {
+                                contentDescription = action
+                            }.clickable {
+                                folded.value = if (closed) folded.value - index else folded.value + index
+                            }.padding(vertical = 12.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            val title = titles[index]
+                            append(title)
+                            val term = query.trim()
+                            val start = title.indexOf(term, ignoreCase = true)
+                            if (term.isNotEmpty() && start >= 0) {
+                                addStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        background = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    ),
+                                    start,
+                                    start + term.length,
+                                )
                             }
-                        }
-                        panel = 0
-                    }.padding(vertical = 13.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = when {
-                        index == active -> MaterialTheme.colorScheme.primary
-                        link.url().toString() in visited -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    fontWeight = if (index == active) androidx.compose.ui.text.font.FontWeight.Bold else null,
-                )
+                        },
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .semantics { selected = index == active }
+                            .clickable {
+                                seekJob?.cancel()
+                                touched = true
+                                clearAnchor()
+                                strip?.reset()
+                                val origin = current
+                                if (navigator?.go(link) == true) {
+                                    returnPoint = origin
+                                    requestedSection = link.url().toString()
+                                    current?.href?.toString()?.let { path ->
+                                        if (resourceKey(path) == resourceKey(urls[index])) {
+                                            refreshSection(path)
+                                        }
+                                    }
+                                }
+                                panel = 0
+                            }.padding(vertical = 13.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            index == active -> MaterialTheme.colorScheme.primary
+                            link.url().toString() in visited -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        fontWeight = if (index == active) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                    )
+                }
             }
         }
     }

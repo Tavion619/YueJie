@@ -317,7 +317,7 @@ private fun LibrarySearchToolbar(
                 if (searchFieldState.text.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 searchFieldState.clearText()

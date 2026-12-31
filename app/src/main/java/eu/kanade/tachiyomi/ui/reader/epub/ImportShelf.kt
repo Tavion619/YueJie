@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,16 +52,33 @@ internal fun ImportShelf() {
     fun open(id: String) = launchGate.launch {
         context.startActivity(Intent(context, EpubActivity::class.java).putExtra("localBook", id))
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
+        val files = selected.distinct()
+        if (files.isNotEmpty() && !busy) {
             scope.launch {
                 busy = true
-                status = context.getString(AppR.string.yj_importshelf0)
-                val id = withContext(Dispatchers.IO) { optional { importBook(context, uri) } }
-                busy = false
-                list = prefs.all
-                status = if (id == null) context.getString(AppR.string.yj_importshelf1) else ""
-                if (id != null) open(id)
+                var success = 0
+                var single: String? = null
+                try {
+                    files.forEachIndexed { index, uri ->
+                        status = context.getString(AppR.string.yj_importshelf0) + " ${index + 1}/${files.size}"
+                        val id = withContext(Dispatchers.IO) { optional { importBook(context, uri) } }
+                        if (id != null) {
+                            success++
+                            single = id
+                        }
+                    }
+                } finally {
+                    list = prefs.all
+                    busy = false
+                }
+                if (files.size == 1) {
+                    status = if (single == null) context.getString(AppR.string.yj_importshelf1) else ""
+                    single?.let { open(it) }
+                } else {
+                    status = context.getString(AppR.string.yj_batch_result, success, files.size - success)
+                    expanded = true
+                }
             }
         }
     }
@@ -99,13 +118,16 @@ internal fun ImportShelf() {
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     colors = glassInputColors(),
                 )
-                val matches = remember(list, dates, query) {
-                    list.entries.filter { it.value.toString().contains(query.trim(), true) }
-                        .sortedWith(
-                            compareByDescending<Map.Entry<String, *>> {
-                                dates[it.key] as? Long ?: 0L
-                            }.thenBy { it.value.toString() },
-                        )
+                val ordered = remember(list, dates) {
+                    list.entries.sortedWith(
+                        compareByDescending<Map.Entry<String, *>> {
+                            dates[it.key] as? Long ?: 0L
+                        }.thenBy { it.value.toString() },
+                    )
+                }
+                val matches = remember(ordered, query) {
+                    val term = query.trim()
+                    ordered.filter { it.value.toString().contains(term, true) }
                 }
                 if (matches.isEmpty()) {
                     Text(
@@ -118,13 +140,15 @@ internal fun ImportShelf() {
                         },
                     )
                 }
-                matches.forEach { entry ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) { GlassChip(entry.value.toString()) { open(entry.key) } }
-                        GlassChip(context.getString(AppR.string.yj_importshelf7)) {
-                            selected = entry.key
-                            name = entry.value.toString()
-                            removing = false
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(matches, key = { it.key }) { entry ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) { GlassChip(entry.value.toString()) { open(entry.key) } }
+                            GlassChip(context.getString(AppR.string.yj_importshelf7)) {
+                                if (!busy) selected = entry.key
+                                name = entry.value.toString()
+                                removing = false
+                            }
                         }
                     }
                 }
@@ -257,7 +281,8 @@ private fun importBook(context: Context, uri: Uri): String {
         }
         val file = dir.resolve("$key.epub")
         check(file.exists() || tmp.renameTo(file))
-        context.getSharedPreferences("imports", 0).edit().putString(key, title).apply()
+        val imports = context.getSharedPreferences("imports", 0)
+        if (!imports.contains(key)) imports.edit().putString(key, title).apply()
         return key
     } finally {
         tmp.delete()

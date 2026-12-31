@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
@@ -43,9 +44,12 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownPadding
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAlertPadding
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.parseMarkdown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Image
 import org.intellij.markdown.MarkdownTokenTypes.Companion.HTML_TAG
@@ -68,6 +72,8 @@ import org.intellij.markdown.parser.markerblocks.providers.ListMarkerProvider
 import org.intellij.markdown.parser.markerblocks.providers.SetextHeaderProvider
 import tachiyomi.presentation.core.components.material.padding
 
+private val descriptions = android.util.LruCache<String, State>(8)
+
 const val MARKDOWN_INLINE_IMAGE_TAG = "MARKDOWN_INLINE_IMAGE"
 
 @Composable
@@ -78,10 +84,33 @@ fun MarkdownRender(
     annotator: MarkdownAnnotator = remember { markdownAnnotator() },
     loadImages: Boolean = true,
 ) {
+    val parsed = androidx.compose.runtime.key(content, flavour) {
+        val cacheable = flavour === SimpleMarkdownFlavourDescriptor && content.length <= 8192
+        val cached = remember { if (cacheable) descriptions.get(content) else null }
+        produceState<State?>(initialValue = cached, content, flavour) {
+            if (cached != null) return@produceState
+            val result = try {
+                withContext(Dispatchers.Default) { parseMarkdown(content = content, flavour = flavour) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@produceState
+            }
+            if (cacheable) descriptions.put(content, result)
+            value = result
+        }.value
+    }
+    if (parsed == null) {
+        androidx.compose.material3.Text(
+            content.take(300),
+            modifier,
+            maxLines = 4,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        return
+    }
     Markdown(
-        // rememberMarkdownState parses again in the background even when it already parsed immediately, and its
-        // new result recomposes the whole content a second time
-        state = remember(content, flavour) { parseMarkdown(content = content, flavour = flavour) },
+        state = parsed,
         annotator = annotator,
         colors = getMarkdownColors(),
         typography = getMarkdownTypography(),

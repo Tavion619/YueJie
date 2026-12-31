@@ -28,7 +28,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -198,6 +201,8 @@ data object LibraryTab : Tab {
                 }
                 else -> {
                     LibraryContent(
+                        isRefreshing = viewModel.refreshing.collectAsStateWithLifecycle().value,
+                        returnToTop = viewModel.returnToTop,
                         mediaKey = state.libraryData.selectedMedia.orEmpty() + ":" + state.libraryData.shelfMode,
                         showBars = state.libraryData.showBars,
                         categories = state.displayedCategories,
@@ -345,8 +350,17 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
     val selected = tabs.indexOfFirst { it.id == data.selectedMedia }.coerceAtLeast(0)
     val offset = rememberScrollState()
     val libraries = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val longest = tabs.maxOf { it.name.length + it.count.toString().length }
-    val preferred = (longest * 12 + 40).coerceIn(100, 240).dp
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val preferred = remember(tabs, measure, density) {
+        val title = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        val badge = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        val width = tabs.maxOf {
+            measure.measure(it.name, title, maxLines = 1).size.width +
+                measure.measure(it.count.toString(), badge, maxLines = 1).size.width
+        }
+        with(density) { (width.toDp() + 40.dp).coerceIn(100.dp, 260.dp) }
+    }
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -361,16 +375,23 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
                 val inset = (offset.viewportSize - px).coerceAtLeast(0) / 2
                 if (offset.viewportSize > 0) offset.scrollTo((px * selected - inset).coerceAtLeast(0))
             }
-            androidx.compose.foundation.layout.Box(Modifier.width(available).horizontalScroll(offset)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.width(available).horizontalScroll(offset, enabled = overflow),
+            ) {
                 eu.kanade.presentation.glass.GlassSegmented(
-                    items = tabs.map { "${it.name}  ${it.count}" },
+                    items = tabs.map { it.name },
                     selectedIndex = selected,
                     modifier = Modifier.width(cell * tabs.size),
                     onSelected = { index ->
                         feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.selectMedia(tabs[index].id)
+                        if (index == selected) {
+                            viewModel.returnToTop.tryEmit(Unit)
+                        } else {
+                            viewModel.selectMedia(tabs[index].id)
+                        }
                     },
-                    accent = true,
+                    dragEnabled = !overflow,
+                    counts = tabs.map { it.count.toString() },
                 )
             }
             if (overflow) {
@@ -398,7 +419,13 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
 
                                 onClick = {
                                     libraries.value = false
-                                    viewModel.selectMedia(tab.id)
+                                    if (index ==
+                                        selected
+                                    ) {
+                                        viewModel.returnToTop.tryEmit(Unit)
+                                    } else {
+                                        viewModel.selectMedia(tab.id)
+                                    }
                                 },
                             )
                         }
@@ -423,7 +450,9 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
                             if (choice.selected(index)) Modifier.glassSkin(selected = true) else Modifier,
                         ),
                         text = {
-                            androidx.compose.material3.Text(label)
+                            androidx.compose.material3.Text(
+                                if (index == 0 && count > 0) controlText(AppR.string.yj_reset_filters) else label,
+                            )
                         },
 
                         onClick = {

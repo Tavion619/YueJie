@@ -84,15 +84,25 @@ abstract class AbstractStartupBenchmark(private val startupMode: StartupMode) {
             measureBlock = {
                 startActivityAndWait()
 
-                // TODO Add interactions to wait for when your app is fully drawn.
-                // The app is fully drawn when Activity.reportFullyDrawn is called.
-                // For Jetpack Compose, you can use ReportDrawn, ReportDrawnWhen and ReportDrawnAfter
-                // from the AndroidX Activity library.
-
-                // Check the UiAutomator documentation for more information on how to
-                // interact with the app.
-                // https://d.android.com/training/testing/other-components/ui-automator
+                device.awaitShelf()
             }
         )
     }
+}
+
+@RunWith(AndroidJUnit4ClassRunner::class)
+class DockFrameBenchmark {
+    @get:Rule
+    val rule = MacrobenchmarkRule()
+
+    @Test
+    fun switchHomeTabs() = rule.measureRepeated(
+        packageName = TARGET_PACKAGE_NAME,
+        metrics = listOf(androidx.benchmark.macro.FrameTimingMetric()),
+        iterations = 5,
+        setupBlock = {
+            startActivityAndWait()
+            device.awaitShelf()
+        },
+    ) { device.exerciseDock() }
 }

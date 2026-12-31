@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import kotlinx.coroutines.flow.collectLatest
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -31,6 +32,7 @@ import tachiyomi.presentation.core.util.plus
 fun LibraryPager(
     state: PagerState,
     mediaKey: String,
+    returnToTop: kotlinx.coroutines.flow.Flow<Unit>,
     contentPadding: PaddingValues,
     hasActiveFilters: Boolean,
     selection: Set<Long>,
@@ -111,6 +113,14 @@ fun LibraryPager(
         val grid =
             remember(key) { if (isList) null else androidx.compose.foundation.lazy.grid.LazyGridState(index, offset) }
         val list = remember(key) { if (isList) androidx.compose.foundation.lazy.LazyListState(index, offset) else null }
+        androidx.compose.runtime.LaunchedEffect(key, returnToTop, page) {
+            returnToTop.collectLatest {
+                if (state.currentPage == page) {
+                    grid?.animateScrollToItem(0)
+                    list?.animateScrollToItem(0)
+                }
+            }
+        }
         eu.kanade.tachiyomi.ui.base.activity.MotionHint(
             state.isScrollInProgress || grid?.isScrollInProgress == true || list?.isScrollInProgress == true,
         )

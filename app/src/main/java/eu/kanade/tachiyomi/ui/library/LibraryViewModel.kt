@@ -114,6 +114,9 @@ class LibraryViewModel(
     val startupWarning = shelfSync.startupWarning
     val syncFailed = MutableStateFlow(false)
     val syncMessage = MutableStateFlow("")
+    val refreshing = MutableStateFlow(false)
+    val returnToTop = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var dismissResult: kotlinx.coroutines.Job? = null
     private var syncing: kotlinx.coroutines.Job? = null
     fun selectMedia(id: String) {
         if (selection.value.isNotEmpty()) return
@@ -131,7 +134,9 @@ class LibraryViewModel(
     }
     fun refreshMedia(retry: Boolean = false) {
         if (syncing?.isActive == true) return
+        dismissResult?.cancel()
         syncing = viewModelScope.launch {
+            refreshing.value = true
             val warnings = mutableListOf<String>()
             try {
                 syncMessage.value = syncContext.getString(eu.kanade.tachiyomi.R.string.yj_sync_start)
@@ -148,10 +153,14 @@ class LibraryViewModel(
             } catch (_: Exception) {
                 syncFailed.value = true
                 syncMessage.value = syncContext.getString(eu.kanade.tachiyomi.R.string.yj_sync_failed)
+            } finally {
+                refreshing.value = false
             }
             if (syncFailed.value) return@launch
-            kotlinx.coroutines.delay(3500)
-            syncMessage.value = ""
+            dismissResult = viewModelScope.launch {
+                kotlinx.coroutines.delay(3500)
+                syncMessage.value = ""
+            }
         }
     }
 

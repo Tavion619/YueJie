@@ -633,23 +633,21 @@ private fun MangaSummary(
                         // of painting an opaque-ish scrim above it: a painted gradient can
                         // never match the live Haze + softGlassGlow composite underneath.
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            if (needsFade) {
-                                val height = size.height
-                                if (height <= 0f) return@drawWithContent
-                                val fadeHeight = 32.dp.toPx().coerceAtMost(height)
-                                val fadeStart = (height - fadeHeight) / height
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Black,
-                                        fadeStart to Color.Black,
-                                        1f to Color.Transparent,
-                                        startY = 0f,
-                                        endY = height,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
+                        .drawWithCache {
+                            val height = size.height
+                            val fade = if (needsFade && height > 0f) {
+                                Brush.verticalGradient(
+                                    0f to Color.Black,
+                                    (1f - 32.dp.toPx() / height).coerceAtLeast(0f) to Color.Black,
+                                    1f to Color.Transparent,
+                                    endY = height,
                                 )
+                            } else {
+                                null
+                            }
+                            onDrawWithContent {
+                                drawContent()
+                                if (fade != null) drawRect(brush = fade, blendMode = BlendMode.DstIn)
                             }
                         },
                 ) {

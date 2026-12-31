@@ -12,6 +12,25 @@ import org.junit.jupiter.api.Test
 
 class PreloadWindowTest {
     @Test
+    fun reverseDirectionMirrorsForward() {
+        for (size in 1..96) {
+            for (index in 0 until size) {
+                for (fast in listOf(true, false)) {
+                    val forward = preloadWindow(size - 1 - index, size, true, fast)
+                    val reverse = preloadWindow(index, size, true, fast, backward = true)
+                    assertEquals((size - 1 - forward.last)..(size - 1 - forward.first), reverse)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun restrictedReverseNeverExpands() {
+        assertEquals(50..50, preloadWindow(50, 150, false, true, backward = true))
+        assertEquals(0..0, preloadWindow(0, 1, true, false, backward = true))
+    }
+
+    @Test
     fun cancelledPreviewDoesNotQueueStaleDownloads() = runBlocking {
         withTimeout(3000) {
             val gate = PreviewGate()

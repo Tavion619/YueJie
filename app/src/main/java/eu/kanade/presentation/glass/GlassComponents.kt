@@ -733,50 +733,113 @@ fun GlassSwitch(
     }
 }
 
+private fun Modifier.softSelectionLens(lensShape: Shape, tokens: GlassTokens): Modifier = this
+    .shadow(
+        4.dp,
+        lensShape,
+        ambientColor = Color.Black.copy(alpha = 0.10f),
+        spotColor = Color.Black.copy(alpha = 0.12f),
+    )
+    .clip(lensShape)
+    .background(
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (tokens.isDark) 0.19f else 0.78f),
+                Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.40f),
+                tokens.primaryFrom.copy(alpha = if (tokens.isDark) 0.18f else 0.10f),
+            ),
+        ),
+    )
+    .border(
+        1.dp,
+        Color.White.copy(alpha = if (tokens.isDark) 0.18f else 0.60f),
+        lensShape,
+    )
+
 @Composable
 fun GlassSegmented(
     items: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accent: Boolean = false,
+    counts: List<String>? = null,
+    dragEnabled: Boolean = false,
 ) {
     val tokens = LocalGlassTokens.current
-    val trackShape = remember { ContinuousRoundedCornerShape(18.dp) }
-    val lensShape = remember { ContinuousRoundedCornerShape(14.dp) }
+    val media = counts != null
+    val trackShape = remember(media) { ContinuousRoundedCornerShape(if (media) 24.dp else 18.dp) }
+    val lensShape = remember(media) { ContinuousRoundedCornerShape(if (media) 20.dp else 14.dp) }
     if (items.isEmpty()) return
     val target = selectedIndex.coerceIn(items.indices)
-    val lensIndex = animateFloatAsState(target.toFloat(), GlassLensSpring, label = "glassSegLens")
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val drag = remember(items, target, dragEnabled) { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    val choose = androidx.compose.runtime.rememberUpdatedState(onSelected)
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val lensIndex = animateFloatAsState(
+        drag.value ?: target.toFloat(),
+        if (drag.value != null) androidx.compose.animation.core.snap() else GlassLensSpring,
+        label = "glassSegLens",
+    )
+    val gesture = if (dragEnabled && items.size > 1) {
+        Modifier.pointerInput(drag, rtl) {
+            fun position(x: Float): Float {
+                val px = if (rtl) size.width - x else x
+                val step = (size.width - 8.dp.toPx()).coerceAtLeast(1f) / items.size
+                return ((px - 4.dp.toPx()) / step - 0.5f).coerceIn(0f, items.lastIndex.toFloat())
+            }
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = { drag.value = position(it.x) },
+                    onDragCancel = { drag.value = null },
+                    onDragEnd = {
+                        val result = drag.value?.roundToInt()
+                        drag.value = null
+                        if (result != null && result != target) choose.value(result)
+                    },
+                ) { change, _ ->
+                    change.consume()
+                    drag.value = position(change.position.x)
+                }
+            } finally {
+                drag.value = null
+            }
+        }
+    } else {
+        Modifier
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().then(gesture)) {
         val itemWidth = (maxWidth - 8.dp) / items.size.coerceAtLeast(1)
         GlassSurface(
-            modifier = Modifier.fillMaxWidth().height(if (accent) 48.dp else 44.dp),
+            modifier = Modifier.fillMaxWidth().height(if (media) 48.dp else 44.dp),
             depth = GlassDepth.COMPACT,
             shape = trackShape,
         ) {
             Box(
                 modifier = Modifier
                     .offset {
-                        val position = lensIndex.value.coerceIn(0f, items.lastIndex.toFloat())
+                        val position = (drag.value ?: lensIndex.value).coerceIn(0f, items.lastIndex.toFloat())
                         androidx.compose.ui.unit.IntOffset((itemWidth * position + 4.dp).roundToPx(), 4.dp.roundToPx())
                     }
                     .width(itemWidth)
-                    .height(if (accent) 40.dp else 36.dp)
-                    .clip(lensShape)
-                    .background(
-                        Brush.verticalGradient(
-                            if (accent) {
-                                listOf(tokens.primaryFrom, tokens.primaryTo)
-                            } else {
-                                listOf(
-                                    tokens.glassTint.copy(alpha = 0.90f),
-                                    tokens.glassTint.copy(alpha = 0.55f),
-                                )
-                            },
-                        ),
+                    .height(if (media) 40.dp else 36.dp)
+                    .graphicsLayer {
+                        val x = drag.value ?: lensIndex.value
+                        val stretch = if (media) kotlin.math.abs(x - x.roundToInt()) * 0.12f else 0f
+                        scaleX = 1f + stretch
+                        scaleY = 1f - stretch / 2f
+                    }
+                    .then(
+                        if (media) {
+                            Modifier.softSelectionLens(lensShape, tokens)
+                        } else {
+                            Modifier.clip(lensShape).background(
+                                Brush.verticalGradient(
+                                    listOf(tokens.glassTint.copy(alpha = 0.90f), tokens.glassTint.copy(alpha = 0.55f)),
+                                ),
+                            )
+                        },
                     ),
             )
-            Row(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = if (media) 0.dp else 4.dp)) {
                 items.forEachIndexed { index, label ->
                     val interaction = remember(label) { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()
@@ -798,25 +861,41 @@ fun GlassSegmented(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            label,
-                            color = when {
-                                target != index -> tokens.ink2
-                                accent -> if (androidx.core.graphics.ColorUtils.calculateLuminance(
-                                        tokens.primaryFrom.toArgb(),
-                                    ) > 0.18
-                                ) {
-                                    Color.Black
-                                } else {
-                                    Color.White
-                                }
-                                else -> tokens.ink
-                            },
-                            fontSize = 12.sp,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            fontWeight = if (target == index) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                        )
+                        val active = target == index
+                        val count = counts?.getOrNull(index)
+                        val ink = when {
+                            !active -> tokens.ink2
+                            media && !tokens.isDark -> tokens.accent
+                            else -> tokens.ink
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = ink,
+                                fontSize = if (media) 13.sp else 12.sp,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                            if (count != null) {
+                                val tint = if (active) tokens.accent else tokens.ink
+                                Text(
+                                    count,
+                                    modifier = Modifier
+                                        .background(tint.copy(alpha = if (active) 0.15f else 0.06f), CircleShape)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    color = if (active) tokens.ink else tokens.ink2,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1072,27 +1151,7 @@ fun GlassDock(
                     }
                     .width(itemWidth)
                     .height(dockHeight - 8.dp)
-                    .shadow(
-                        4.dp,
-                        lensShape,
-                        ambientColor = Color.Black.copy(alpha = 0.10f),
-                        spotColor = Color.Black.copy(alpha = 0.12f),
-                    )
-                    .clip(lensShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (tokens.isDark) 0.19f else 0.78f),
-                                Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.40f),
-                                tokens.primaryFrom.copy(alpha = if (tokens.isDark) 0.18f else 0.10f),
-                            ),
-                        ),
-                    )
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = if (tokens.isDark) 0.18f else 0.60f),
-                        lensShape,
-                    ),
+                    .softSelectionLens(lensShape, tokens),
             )
             Row(modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 2.dp)) {
                 items.forEachIndexed { index, item ->

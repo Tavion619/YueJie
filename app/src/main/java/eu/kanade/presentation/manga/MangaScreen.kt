@@ -960,6 +960,11 @@ private fun MangaReaderCta(
         modifier = modifier.height(with(LocalDensity.current) { 54.dp + 24.dp * (fontScale - 1f).coerceIn(0f, 1f) }),
         onClick = onClick,
     ) {
+        book?.fraction?.takeIf { it > 0f }?.let { fraction ->
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp, vertical = 3.dp)) {
+                Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(tokens.accent, CircleShape))
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxSize()

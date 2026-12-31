@@ -46,6 +46,8 @@ fun LibraryContent(
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
     mediaKey: String = "",
+    isRefreshing: Boolean = false,
+    returnToTop: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     showBars: Boolean = false,
     mediaBar: @Composable () -> Unit = {},
 ) {
@@ -60,7 +62,6 @@ fun LibraryContent(
         val pagerState = rememberPagerState(currentPage) { categories.size }
 
         val scope = rememberCoroutineScope()
-        var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }
 
         if (showPageTabs && categories.isNotEmpty() && (categories.size > 1 || !categories.first().isSystemCategory)) {
             LaunchedEffect(categories) {
@@ -85,11 +86,7 @@ fun LibraryContent(
             enabled = selection.isEmpty(),
             onRefresh = {
                 scope.launch {
-                    if (!onRefresh()) return@launch
-                    // Fake refresh status but hide it after a second as it's a long running task
-                    isRefreshing = true
-                    delay(1.seconds)
-                    isRefreshing = false
+                    onRefresh()
                 }
             },
         ) {
@@ -99,6 +96,7 @@ fun LibraryContent(
                     LibraryPager(
                         state = pagerState,
                         mediaKey = mediaKey,
+                        returnToTop = returnToTop,
                         contentPadding = PaddingValues(
                             bottom = contentPadding.calculateBottomPadding() +
                                 if (selection.isEmpty()) {

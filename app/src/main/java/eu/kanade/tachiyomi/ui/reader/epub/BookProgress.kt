@@ -176,6 +176,16 @@ internal class BookProgress(
         return null
     }
 
+    internal fun hasPending() = !privateMode && network != null && prefs.getBoolean("$key.pending", false)
+
+    internal fun observePending(wake: () -> Unit): () -> Unit {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            if (changed == "$key.pending") wake()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     suspend fun retryPending(publication: Publication) {
         if (privateMode || network == null || conflict.value != null || !currentAccount()) return
         if (!prefs.getBoolean("$key.pending", false) || lock.isLocked) return

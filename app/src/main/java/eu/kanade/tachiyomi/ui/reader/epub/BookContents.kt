@@ -27,9 +27,31 @@ import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Publication
 import tachiyomi.domain.chapter.model.Chapter
 
-internal fun Publication.contentsLinks(): List<Link> {
-    fun flatten(links: List<Link>): List<Link> = links.flatMap { listOf(it) + flatten(it.children) }
-    return flatten(tableOfContents).ifEmpty { readingOrder }
+internal fun Publication.contentsLinks(): List<Link> = outline().first
+
+internal fun Publication.outline(): Pair<List<Link>, List<Int>> {
+    if (tableOfContents.isEmpty()) return readingOrder to List(readingOrder.size) { 0 }
+    val links = mutableListOf<Link>()
+    val levels = mutableListOf<Int>()
+    val stack = ArrayDeque<Pair<Link, Int>>()
+    tableOfContents.asReversed().forEach { stack.addLast(it to 0) }
+    while (stack.isNotEmpty()) {
+        val (link, depth) = stack.removeLast()
+        links.add(link)
+        levels.add(depth)
+        link.children.asReversed().forEach { stack.addLast(it to depth + 1) }
+    }
+    return links to levels
+}
+
+internal fun visibleSections(levels: List<Int>, folded: Set<Int>): List<Int> = buildList {
+    var hiddenBelow = Int.MAX_VALUE
+    levels.forEachIndexed { index, depth ->
+        if (depth <= hiddenBelow) {
+            add(index)
+            hiddenBelow = if (index in folded) depth else Int.MAX_VALUE
+        }
+    }
 }
 
 internal fun sectionIndex(
@@ -60,6 +82,7 @@ internal class DetailContents(val chapterId: Long) {
     var entries by mutableStateOf<List<Pair<String, String>>?>(null)
     var progress by mutableStateOf<BookProgress?>(null)
     var active by mutableStateOf<String?>(null)
+    var fraction by mutableStateOf<Float?>(null)
     var retry by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
@@ -72,6 +95,7 @@ internal fun ProvideBookContents(chapter: Chapter?, content: @Composable () -> U
         val data = remember(chapter.id, chapter.url) { DetailContents(chapter.id) }
         LaunchedEffect(data, data.retry) {
             data.entries = null
+            if (data.retry == 0) kotlinx.coroutines.delay(185L)
             data.entries = optional {
                 withContext(Dispatchers.IO) {
                     val book = context.appGraph.epubLibrary.open(chapter.mangaId, chapter.id) {}
@@ -87,6 +111,8 @@ internal fun ProvideBookContents(chapter: Chapter?, content: @Composable () -> U
         }
         androidx.lifecycle.compose.LifecycleResumeEffect(data, data.progress) {
             data.active = data.progress?.currentSection()
+            data.fraction = data.progress?.local()?.locations?.totalProgression?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1.0)?.toFloat()
             onPauseOrDispose { }
         }
         data

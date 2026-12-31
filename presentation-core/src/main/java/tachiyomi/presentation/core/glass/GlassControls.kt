@@ -2,6 +2,8 @@ package tachiyomi.presentation.core.glass
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +16,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 // Shared by the app and the core preference rows. No individual backdrop captures.
@@ -78,6 +81,9 @@ fun GlassSlider(
     val state = androidx.compose.runtime.key(steps, valueRange) {
         androidx.compose.material3.rememberSliderState(value = value, steps = steps, trackRange = valueRange)
     }
+    val input = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed = input.collectIsPressedAsState()
+    val dragged = input.collectIsDraggedAsState()
     state.value = value
     androidx.compose.material3.Slider(
         state = state,
@@ -85,7 +91,20 @@ fun GlassSlider(
         modifier = modifier,
         onValueChangeFinished = onValueChangeFinished,
         colors = glassSliderColors(),
-        thumb = { GlassThumb() },
+        interactionSource = input,
+        thumb = {
+            val scale = androidx.compose.animation.core.animateFloatAsState(
+                if (pressed.value || dragged.value) 1.18f else 1f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 700f),
+                label = "glassThumbScale",
+            )
+            Box(
+                Modifier.graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                },
+            ) { GlassThumb() }
+        },
     )
 }
 

@@ -86,7 +86,10 @@
     <string name="yj_readingdesk9">取消</string>
     <string name="yj_readingdesk10">删除</string>
     <string name="yj_readingdesk11">删除这条标记？</string>
-    <string name="yj_readingdesk12">关联的笔记和高亮也会删除，无法撤销。</string>
+    <string name="yj_readingdesk12">关联笔记和高亮也会删除，可在本面板内撤销最近一次删除（6 秒）。</string>
+    <string name="yj_undo_mark">撤销删除</string>
+    <string name="yj_reset_filters">重置排序和筛选</string>
+    <string name="yj_batch_result">成功 %1$d 本，失败 %2$d 本</string>
     <string name="yj_readingdesk13">确认删除</string>
     <string name="yj_readingdesk14">保留</string>
     <string name="yj_readingdesk15">添加当前位置书签</string>
@@ -128,4 +131,6 @@
     <string name="yj_sync_done">同步完成 · %1$d 部作品</string>
     <string name="yj_sync_invalid">书架数据不完整，仍显示本地记录</string>
     <string name="yj_book_chapter">第%1$d章</string>
+    <string name="yj_outline_expand">展开子章节</string>
+    <string name="yj_outline_collapse">折叠子章节</string>
 </resources>

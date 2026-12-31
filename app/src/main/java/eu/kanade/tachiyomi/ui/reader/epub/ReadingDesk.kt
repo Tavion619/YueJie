@@ -186,6 +186,13 @@ internal class ReadingDesk(
         play: () -> Unit,
         go: (Locator) -> Unit,
     ) {
+        var removed by remember { mutableStateOf<Mark?>(null) }
+        LaunchedEffect(removed) {
+            if (removed != null) {
+                kotlinx.coroutines.delay(6000)
+                removed = null
+            }
+        }
         Column(Modifier.heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -233,6 +240,7 @@ internal class ReadingDesk(
                                         confirmButton = {
                                             GlassChip(context.getString(AppR.string.yj_readingdesk13)) {
                                                 update(item, true)
+                                                removed = item
                                             }
                                         },
                                         dismissButton = {
@@ -316,6 +324,12 @@ internal class ReadingDesk(
                                 GlassChip(context.getString(AppR.string.yj_readingdesk16)) {
                                     exporter.launch("阅界-书签与笔记.txt")
                                 }
+                            }
+                        }
+                        removed?.let { mark ->
+                            GlassChip(context.getString(AppR.string.yj_undo_mark)) {
+                                removed = null
+                                update(mark)
                             }
                         }
                         if (marks.isEmpty()) {
@@ -431,6 +445,10 @@ internal class ReadingDesk(
                 query,
                 {
                     query = it.take(100)
+                    if (term.isNotEmpty() && query.trim() != term) {
+                        term = ""
+                        status = "已停止"
+                    }
                 },
                 Modifier.weight(1f).glassInput(),
                 singleLine = true,
@@ -460,7 +478,10 @@ internal class ReadingDesk(
                     while (hits.size < 500) {
                         ensureActive()
                         val page = withContext(Dispatchers.IO) { search.next().getOrElse { error("search") } } ?: break
+                        ensureActive()
                         hits.addAll(page.locators.take(500 - hits.size))
+                        status = "搜索中… ${hits.size}"
+                        kotlinx.coroutines.yield()
                     }
                 } finally {
                     search.close()

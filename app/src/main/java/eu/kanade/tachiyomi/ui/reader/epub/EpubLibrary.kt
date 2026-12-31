@@ -336,6 +336,8 @@ internal data class Book(
     val wasRead: Boolean,
     val onlinePositions: OnlinePositions?,
 ) {
+    val outline by lazy { publication.outline() }
+
     suspend fun warm(href: org.readium.r2.shared.util.Url) {
         if (downloaded || progress.privateMode) return
         optional {
