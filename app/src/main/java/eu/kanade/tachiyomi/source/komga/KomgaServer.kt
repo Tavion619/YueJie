@@ -61,7 +61,7 @@ data class KomgaServer(
 @Inject
 @SingleIn(AppScope::class)
 class KomgaServerStore(
-    preferenceStore: PreferenceStore,
+    private val preferenceStore: PreferenceStore,
     private val networkHelper: NetworkHelper,
 ) {
 
@@ -71,6 +71,9 @@ class KomgaServerStore(
     }
 
     private val serversPreference = preferenceStore.getString("komga_servers", "[]")
+    internal val lastMedia = preferenceStore.getString("yj_last_media", "")
+    internal fun shelfMode(id: String) = preferenceStore.getInt("yj_media_mode_$id", 0)
+    internal val progressBars = preferenceStore.getBoolean("yj_shelf_progress", false)
     private val mediaCache = preferenceStore.getString("komga_media_index_v1", "{}")
 
     private fun KomgaServer.mediaKey() = UUID.nameUUIDFromBytes(

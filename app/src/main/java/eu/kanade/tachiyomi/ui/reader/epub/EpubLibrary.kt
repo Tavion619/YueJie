@@ -56,14 +56,15 @@ import org.readium.r2.shared.util.toAbsoluteUrl
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import tachiyomi.domain.chapter.interactor.GetChapter
-import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.interactor.GetManga
 import java.io.IOException
 import kotlin.time.Clock
+import eu.kanade.tachiyomi.R as AppR
 
 @Inject
 @SingleIn(AppScope::class)
@@ -71,7 +72,7 @@ class EpubLibrary(
     private val context: Context,
     private val mangaById: GetManga,
     private val chapterById: GetChapter,
-    private val chaptersByManga: GetChaptersByMangaId,
+    private val chaptersByManga: ChapterRepository,
     private val downloads: DownloadProvider,
     private val incognito: GetIncognitoState,
     private val history: UpsertHistory,
@@ -86,16 +87,73 @@ class EpubLibrary(
         "${server.id}\n${server.normalizedUrl}\n${server.username}\n$url".toByteArray(),
     ).toString()
 
+    private val batch =
+        mutableMapOf<Long, kotlinx.coroutines.CompletableDeferred<List<tachiyomi.domain.chapter.model.Chapter>>>()
+    private suspend fun shelfVolumes(id: Long): List<tachiyomi.domain.chapter.model.Chapter> {
+        val result = synchronized(batch) {
+            if (batch.isEmpty()) {
+                scope.launch(Dispatchers.IO) {
+                    kotlinx.coroutines.delay(12)
+                    val work = synchronized(batch) { batch.toMap().also { batch.clear() } }
+                    try {
+                        work.keys.chunked(100).forEach { ids ->
+                            val rows = optional { chaptersByManga.getChaptersByMangaIds(ids) }.orEmpty()
+                            ids.forEach { work.getValue(it).complete(rows[it].orEmpty()) }
+                        }
+                    } finally {
+                        work.values.forEach { it.complete(emptyList()) }
+                    }
+                }
+            }
+            batch.getOrPut(id) { kotlinx.coroutines.CompletableDeferred() }
+        }
+        return result.await()
+    }
+
     // null keeps the comic label; never report a partial volume total as the whole book.
     internal suspend fun shelfLabel(
         mangaId: Long,
         sourceId: Long,
+        progress: (Float) -> Unit,
         loading: () -> Unit,
     ): String? = withContext(Dispatchers.IO) {
-        val volumes = chaptersByManga.await(mangaId)
-        if (volumes.isEmpty() || volumes.any { !isKomgaEpub(it.url) }) return@withContext null
+        val volumes = shelfVolumes(mangaId)
+        if (volumes.isEmpty()) return@withContext null
+        if (volumes.any { !isKomgaEpub(it.url) }) {
+            if (volumes.none { isKomgaEpub(it.url) } && !incognito.await(sourceId)) {
+                val sizes = context.getSharedPreferences("comic-sizes", 0)
+                val weights = volumes.map { sizes.getInt(it.id.toString(), 0) }
+                val parts = volumes.mapIndexed { i, item ->
+                    when {
+                        item.read -> 1.0
+                        item.lastPageRead > 0 && weights[i] > 0 ->
+                            ((item.lastPageRead + 1.0) / weights[i]).coerceIn(0.0, 0.999)
+                        else -> 0.0
+                    }
+                }
+                val fraction = weightedProgress(parts, weights)
+                withContext(Dispatchers.Main.immediate) { progress(fraction.toFloat()) }
+            }
+            return@withContext null
+        }
         val server = context.appGraph.komgaServerStore.getServers().firstOrNull { it.sourceId == sourceId }
-            ?: return@withContext "电子书"
+            ?: return@withContext context.getString(AppR.string.yj_book)
+        if (!incognito.await(sourceId)) {
+            val weights = mutableListOf<Int>()
+            val fractions = volumes.map { volume ->
+                val endpoint = server.normalizedUrl + volume.url.substringBefore('#')
+                val record = BookProgress(context, server, endpoint, null, false, syncLock, scope)
+                weights.add(record.weight())
+                val location = record.local()
+                location?.locations?.totalProgression?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+                    ?: if (volume.read) 1.0 else null
+            }
+            // Never mix page counts with a single unit for unknown volumes.
+            if (fractions.any { it != null }) {
+                val fraction = weightedProgress(fractions.map { it ?: 0.0 }, weights)
+                withContext(Dispatchers.Main.immediate) { progress(fraction.toFloat()) }
+            }
+        }
         var total = 0L
         for (volume in volumes) {
             val key = tocKey(server, volume.url)
@@ -121,10 +179,12 @@ class EpubLibrary(
                     }
                 }
             }
-            val valid = count?.takeIf { it > 0 } ?: cached.takeIf { it > 0 } ?: return@withContext "电子书"
+            val valid =
+                count?.takeIf { it > 0 } ?: cached.takeIf { it > 0 }
+                    ?: return@withContext context.getString(AppR.string.yj_book)
             total += valid
         }
-        "总${total}章"
+        context.getString(AppR.string.yj_chapters, total)
     }
     private val epubCache by lazy { okhttp3.Cache(context.cacheDir.resolve("epub-http-v1"), 96L * 1024 * 1024) }
 

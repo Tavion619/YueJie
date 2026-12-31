@@ -103,13 +103,23 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
             dstHeight = options.size.heightPx(options.scale) { decoder.height },
             scale = options.scale,
         )
-        val page = decoder.decode(sampleSize = sampleSize)
-        decoder.recycle()
+        val sample = boundedSample(srcWidth, decoder.height, sampleSize, Runtime.getRuntime().maxMemory())
+        val page = try {
+            decoder.decode(sampleSize = sample)
+        } finally {
+            decoder.recycle()
+        }
         check(page != null) { "Failed to decode image" }
 
         val config = page.config ?: Bitmap.Config.ARGB_8888
         val bytesPerPixel = page.rowBytes / page.width
-        val budgetWidth = sqrt(MAX_PAGE_BYTES.toDouble() / bytesPerPixel * page.width / page.height).toInt()
+        val budgetWidth = sqrt(
+            minOf(
+                MAX_PAGE_BYTES.toLong(),
+                Runtime.getRuntime().maxMemory() / 5,
+            ).toDouble() / bytesPerPixel * page.width /
+                page.height,
+        ).toInt()
         val stripWidth = maxOf(viewWidth, min(page.width, budgetWidth))
             // Older GPUs can't draw a texture wider than this
             .coerceAtMost(MAX_STRIP_WIDTH)
@@ -165,6 +175,17 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
 }
 
 private const val STRIP_BYTES = 4 * 1024 * 1024
+
+internal fun boundedSample(width: Int, height: Int, initial: Int, heap: Long): Int {
+    val budget = minOf(MAX_PAGE_BYTES.toLong(), heap / 4).coerceAtLeast(4L)
+    var sample = initial.coerceAtLeast(1)
+    while (sample < minOf(width, height) && sample < 32768 &&
+        ((width - 1L) / sample + 1) * ((height - 1L) / sample + 1) > budget / 4
+    ) {
+        sample *= 2
+    }
+    return sample
+}
 
 private const val MAX_PAGE_BYTES = 128 * 1024 * 1024
 

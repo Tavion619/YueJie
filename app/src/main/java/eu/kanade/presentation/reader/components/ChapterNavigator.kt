@@ -2,6 +2,7 @@ package eu.kanade.presentation.reader.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -57,6 +58,8 @@ import mihon.icons.materialsymbols.rounded.SkipPrevious
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource as controlText
+import eu.kanade.tachiyomi.R as AppR
 
 enum class ChapterNavigatorType {
     HORIZONTAL_LTR,
@@ -218,6 +221,10 @@ fun HorizontalChapterNavigator(
                 ) {
                     Text(
                         text = currentPage.toString(),
+                        modifier = Modifier.clickable(onClickLabel = controlText(AppR.string.yj_start)) {
+                            onPageChange(1)
+                            onPageChangeFinished()
+                        }.padding(vertical = 12.dp, horizontal = 3.dp),
                         color = Color.White,
                         fontSize = 11.5.sp,
                     )
@@ -241,6 +248,10 @@ fun HorizontalChapterNavigator(
 
                     Text(
                         text = totalPages.toString(),
+                        modifier = Modifier.clickable(onClickLabel = controlText(AppR.string.yj_end)) {
+                            onPageChange(totalPages)
+                            onPageChangeFinished()
+                        }.padding(vertical = 12.dp, horizontal = 3.dp),
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = 11.5.sp,
                     )

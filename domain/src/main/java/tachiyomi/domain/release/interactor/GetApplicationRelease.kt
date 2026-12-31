@@ -30,28 +30,8 @@ class GetApplicationRelease(
         versionName: String,
         versionTag: String,
     ): Boolean {
-        // Removes prefixes like "r" or "v"
-        val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
-        return if (isNightly) {
-            // Nightly builds: based on releases in "mihonapp/mihon-preview" repo
-            // tagged as something like "r1234"
-            newVersion.toInt() > commitCount
-        } else {
-            // Release builds: based on releases in "mihonapp/mihon" repo
-            // tagged as something like "v0.1.2"
-            val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-
-            val newSemVer = newVersion.split(".").map { it.toInt() }
-            val oldSemVer = oldVersion.split(".").map { it.toInt() }
-
-            oldSemVer.mapIndexed { index, i ->
-                if (newSemVer[index] > i) {
-                    return true
-                }
-            }
-
-            false
-        }
+        if (isNightly) return (versionTag.removePrefix("r").toIntOrNull() ?: return false) > commitCount
+        return newerRelease(versionTag, versionName)
     }
 
     data class Arguments(
@@ -61,6 +41,7 @@ class GetApplicationRelease(
         val versionName: String,
         val repository: String,
         val forceCheck: Boolean = false,
+        val fast: Boolean = false,
     )
 
     sealed interface Result {
@@ -68,4 +49,16 @@ class GetApplicationRelease(
         data object NoNewUpdate : Result
         data object OsTooOld : Result
     }
+}
+
+fun newerRelease(candidate: String, current: String): Boolean {
+    fun parts(value: String): List<Int>? {
+        val pattern = Regex("""v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-beta([0-9]+))?""")
+        val match = pattern.matchEntire(value) ?: return null
+        return match.groupValues.drop(1).map { if (it.isEmpty()) Int.MAX_VALUE else it.toIntOrNull() ?: return null }
+    }
+    val next = parts(candidate) ?: return false
+    val installed = parts(current) ?: return false
+    for (i in next.indices) if (next[i] != installed[i]) return next[i] > installed[i]
+    return false
 }

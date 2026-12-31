@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -82,6 +84,7 @@ import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.glass.GlassChip
 import eu.kanade.presentation.glass.LocalGlassTokens
+import eu.kanade.presentation.util.travelCover
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
@@ -141,43 +144,30 @@ fun MangaInfoBox(
         val backdropModifier = Modifier
             .matchParentSize()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(colors = backdropGradientColors),
-                )
-                // Fade the entire backdrop (blurred cover + tint) to zero alpha at the
-                // bottom edge. Painting only a lighter tint would still leave the blurred
-                // cover ending abruptly against the page gradient as a horizontal seam.
-                val height = size.height
-                if (height > 0f) {
-                    val fadeStart = 0.56f
-                    val fadeStops = (0..10).map { step ->
-                        val t = step / 10f
-                        val p = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
-                        val smooth = p * p * (3f - 2f * p)
-                        t to Color.Black.copy(alpha = 1f - smooth)
+            .drawWithCache {
+                val tint = Brush.verticalGradient(colors = backdropGradientColors)
+                // Fade the entire backdrop, not just the tint, to avoid a visible seam.
+                val fadeStart = 0.56f
+                val stops = Array(11) { step ->
+                    val t = step / 10f
+                    val p = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+                    t to Color.Black.copy(alpha = 1f - p * p * (3f - 2f * p))
+                }
+                val mask = Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+                onDrawWithContent {
+                    drawContent()
+                    if (size.height > 0f) {
+                        drawRect(brush = tint)
+                        drawRect(brush = mask, blendMode = BlendMode.DstIn)
                     }
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            *fadeStops.toTypedArray(),
-                            startY = 0f,
-                            endY = height,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
                 }
             }
             .blur(22.dp)
             .alpha(0.45f)
 
-        // Draw the backdrop from a small bitmap decoded synchronously from the local cover
-        // cache whenever it is available. Going through Coil here meant the first frame of
-        // the screen was empty and the image then crossfaded in (~300ms, scaled by the
-        // system animator duration), which read as the blurred area above the summary
-        // flashing every time the page was opened. This layer is blurred by 22.dp anyway,
-        // so a downsampled decode looks identical while being ready on the very first frame.
-        val backdropImage = rememberBackdropImage(manga)
+        // Use warm pixels immediately; only start Coil after confirming a local cache miss.
+        val backdrop = rememberBackdropImage(manga)
+        val backdropImage = backdrop?.image
         if (backdropImage != null) {
             Image(
                 bitmap = backdropImage,
@@ -185,10 +175,11 @@ fun MangaInfoBox(
                 contentScale = ContentScale.Crop,
                 modifier = backdropModifier,
             )
-        } else {
+        } else if (backdrop != null) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
+                    .size(BACKDROP_DECODE_TARGET_PX)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
@@ -369,11 +360,11 @@ private fun MangaAndSourceTitlesLarge(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MangaCover.Book(
-            modifier = Modifier.fillMaxWidth(0.65f),
+            modifier = Modifier.fillMaxWidth(0.65f).travelCover(manga.id),
             shape = ContinuousRoundedCornerShape(22.dp),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
-                .crossfade(true)
+                .crossfade(false)
                 .build(),
             contentDescription = stringResource(MR.strings.manga_cover),
             onClick = onCoverClick,
@@ -409,11 +400,12 @@ private fun MangaAndSourceTitlesSmall(
         MangaCover.Book(
             modifier = Modifier
                 .width(104.dp)
+                .travelCover(manga.id)
                 .align(Alignment.Top),
             shape = ContinuousRoundedCornerShape(18.dp),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
-                .crossfade(true)
+                .crossfade(false)
                 .build(),
             contentDescription = stringResource(MR.strings.manga_cover),
             onClick = onCoverClick,
@@ -453,7 +445,9 @@ private fun ColumnScope.MangaContentInfo(
             letterSpacing = (-0.4).sp,
             lineHeight = 26.sp,
         ),
-        modifier = Modifier.clickableNoIndication(
+        maxLines = 4,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.heightIn(min = 48.dp).clickableNoIndication(
             onLongClick = {
                 if (title.isNotBlank()) {
                     context.copyToClipboard(
@@ -487,9 +481,9 @@ private fun ColumnScope.MangaContentInfo(
             color = tokens.ink2,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
+            modifier = Modifier.heightIn(min = 48.dp)
                 .clickableNoIndication(
                     onLongClick = {
                         if (!author.isNullOrBlank()) {
@@ -695,7 +689,6 @@ private fun MangaSummary(
         val shrunkHeight = shrunk.single()
             .measure(constraints)
             .height
-        val heightDelta = infoHeight - shrunkHeight
         val scrimHeight = 32.dp.roundToPx()
 
         val actualPlaceable = actual.single()
@@ -703,12 +696,16 @@ private fun MangaSummary(
         val scrimPlaceable = scrim.single()
             .measure(Constraints.fixed(width = constraints.maxWidth, height = scrimHeight))
 
-        val currentHeight = shrunkHeight + ((heightDelta + scrimHeight) * animProgress).roundToInt()
+        val expandable = actualPlaceable.height > shrunkHeight
+        val extra = actualPlaceable.height - shrunkHeight + scrimHeight
+        val currentHeight = if (expandable) {
+            shrunkHeight + (extra * animProgress.coerceIn(0f, 1f)).roundToInt()
+        } else {
+            actualPlaceable.height
+        }
         layout(constraints.maxWidth, currentHeight) {
             actualPlaceable.place(0, 0)
-
-            val scrimY = currentHeight - scrimHeight
-            scrimPlaceable.place(0, scrimY)
+            if (expandable) scrimPlaceable.place(0, currentHeight - scrimHeight)
         }
     }
 }
@@ -730,25 +727,38 @@ private fun TagsChip(
 
 private const val BACKDROP_DECODE_TARGET_PX = 256
 
-// Decoded backdrops are tiny (max ~256px) but decoding a JPEG on the composition thread is
-// not free, so keep the last few around for repeated visits to the same manga.
-private val backdropBitmapCache = object : LruCache<String, ImageBitmap>(4) {
-    override fun sizeOf(key: String, value: ImageBitmap): Int = 1
+private val backdropBitmapCache = LruCache<String, Backdrop>(4)
+private var backdropGeneration = 0L
+
+internal fun releaseBackdropCache() {
+    backdropGeneration++
+    backdropBitmapCache.evictAll()
 }
 
+private data class Backdrop(val image: ImageBitmap?, val version: String? = null)
+
 @Composable
-private fun rememberBackdropImage(manga: Manga): ImageBitmap? {
+private fun rememberBackdropImage(manga: Manga): Backdrop? {
+    if (!manga.favorite) return Backdrop(null)
     val context = LocalContext.current
-    return remember(manga.id, manga.thumbnailUrl, manga.coverLastModified, manga.favorite) {
-        if (!manga.favorite) return@remember null
-        val coverCache = context.appGraph.coverCache
-        val file = coverCache.getCustomCoverFile(manga.id).takeIf { it.isFile }
-            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.isFile }
-            ?: return@remember null
-        val cacheKey = "${file.path}:${file.lastModified()}:${file.length()}"
-        backdropBitmapCache.get(cacheKey) ?: decodeBackdrop(file)?.also {
-            backdropBitmapCache.put(cacheKey, it)
-        }
+    val id = "${manga.id}:${manga.coverLastModified}:${manga.thumbnailUrl}"
+    return androidx.compose.runtime.key(id) {
+        val cached = remember(id) { backdropBitmapCache.get(id) }
+        androidx.compose.runtime.produceState(cached, id) {
+            val generation = backdropGeneration
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val covers = context.appGraph.coverCache
+                val file = covers.getCustomCoverFile(manga.id).takeIf { it.isFile }
+                    ?: covers.getCoverFile(manga.thumbnailUrl)?.takeIf { it.isFile }
+                    ?: return@withContext Backdrop(null)
+                val version = "${file.path}:${file.lastModified()}:${file.length()}"
+                if (cached?.version == version) cached else Backdrop(decodeBackdrop(file), version)
+            }
+            if (generation == backdropGeneration) {
+                if (result.image == null) backdropBitmapCache.remove(id) else backdropBitmapCache.put(id, result)
+            }
+            value = result
+        }.value
     }
 }
 
@@ -758,7 +768,7 @@ private fun decodeBackdrop(file: File): ImageBitmap? {
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sampleSize = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >= BACKDROP_DECODE_TARGET_PX) {
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > BACKDROP_DECODE_TARGET_PX) {
             sampleSize *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }

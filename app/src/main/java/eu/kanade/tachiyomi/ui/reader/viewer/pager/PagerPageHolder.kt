@@ -119,6 +119,7 @@ class PagerPageHolder(
      */
     private fun setQueued() {
         initProgressIndicator()
+        decoded = false
         progressIndicator?.show()
         removeErrorLayout()
     }
@@ -128,6 +129,7 @@ class PagerPageHolder(
      */
     private fun setLoading() {
         initProgressIndicator()
+        decoded = false
         progressIndicator?.show()
         removeErrorLayout()
     }
@@ -137,6 +139,7 @@ class PagerPageHolder(
      */
     private fun setDownloading() {
         initProgressIndicator()
+        decoded = false
         progressIndicator?.show()
         removeErrorLayout()
     }
@@ -252,7 +255,12 @@ class PagerPageHolder(
         showErrorLayout(error)
     }
 
+    internal var decoded = false
+        private set
+
     override fun onImageLoaded() {
+        decoded = true
+        viewer.confirmVisible(page)
         super.onImageLoaded()
         progressIndicator?.hide()
     }

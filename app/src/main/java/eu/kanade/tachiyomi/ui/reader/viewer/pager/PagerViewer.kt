@@ -91,6 +91,8 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
 
         override fun onPageScrollStateChanged(state: Int) {
             isIdle = state == ViewPager.SCROLL_STATE_IDLE
+            // A cached destination can decode while still offscreen during a long scrub.
+            if (isIdle) (currentPage as? ReaderPage)?.let(::confirmVisible)
         }
     }
 
@@ -226,10 +228,27 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      * Called when a [ReaderPage] is marked as active. It notifies the
      * activity of the change and requests the preload of the next chapter if this is the last page.
      */
+    internal fun confirmVisible(page: ReaderPage) {
+        pager.postOnAnimation {
+            if (currentPage === page) saveVisiblePage()
+        }
+    }
+
+    internal fun saveVisiblePage() {
+        if (!isIdle || !pager.isShown) return
+        val page = currentPage as? ReaderPage ?: return
+        if (adapter.items.getOrNull(pager.currentItem) !== page) return
+        val holder = getPageHolder(page) ?: return
+        if (holder.decoded && holder.getGlobalVisibleRect(android.graphics.Rect())) {
+            activity.viewModel.pageDisplayed(page)
+        }
+    }
+
     private fun onReaderPageSelected(page: ReaderPage, allowPreload: Boolean, forward: Boolean) {
         val pages = page.chapter.pages ?: return
         logcat { "onReaderPageSelected: ${page.number}/${pages.size}" }
         activity.onPageSelected(page)
+        confirmVisible(page)
 
         // Notify holder of page change
         getPageHolder(page)?.onPageSelected(forward)
@@ -241,7 +260,9 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
 
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5
-        if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter) {
+        if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter &&
+            (activity.viewModel.canLoadAhead() || page.number == pages.size)
+        ) {
             logcat { "Request preload next chapter because we're at page ${page.number} of ${pages.size}" }
             adapter.nextTransition?.to?.let(activity::requestPreloadChapter)
         }

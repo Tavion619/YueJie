@@ -5,11 +5,13 @@ import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -18,8 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,8 @@ import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
+import androidx.compose.ui.res.stringResource as controlText
+import eu.kanade.tachiyomi.R as AppR
 
 data object LibraryTab : Tab {
 
@@ -92,6 +99,7 @@ data object LibraryTab : Tab {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
+        val launchGate = eu.kanade.tachiyomi.ui.reader.rememberReaderLaunchGate()
         val viewModel = metroViewModel<LibraryViewModel>()
         val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
@@ -186,24 +194,13 @@ data object LibraryTab : Tab {
                 }
                 else -> {
                     LibraryContent(
+                        mediaKey = state.libraryData.selectedMedia.orEmpty() + ":" + state.libraryData.shelfMode,
+                        showBars = state.libraryData.showBars,
                         categories = state.displayedCategories,
                         mediaBar = {
                             val data = state.libraryData
                             if (data.mediaTabs.isNotEmpty() && !state.selectionMode) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                ) {
-                                    items(data.mediaTabs, key = { it.id }) { tab ->
-                                        val active = tab.id == data.selectedMedia
-                                        GlassChip(
-                                            text = "${tab.name}  ${tab.count}",
-                                            selected = active,
-                                            modifier = Modifier.semantics { selected = active },
-                                        ) { viewModel.selectMedia(tab.id) }
-                                    }
-                                }
+                                MediaBar(data, viewModel)
                             }
                         },
                         searchQuery = state.searchQuery,
@@ -213,16 +210,25 @@ data object LibraryTab : Tab {
                         hasActiveFilters = state.hasActiveFilters,
                         showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
                         onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
-                        onClickManga = { navigator.push(MangaScreen(it)) },
+                        onClickManga = { if (navigator.lastItem !is MangaScreen) navigator.push(MangaScreen(it)) },
                         onContinueReadingClicked = { it: LibraryManga ->
                             scope.launch {
-                                val chapter = viewModel.getNextUnreadChapter(it.manga)
-                                if (chapter != null) {
-                                    context.startActivity(
-                                        ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
-                                    )
-                                } else {
-                                    snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))
+                                val ticket = launchGate.begin() ?: return@launch
+                                var started = false
+                                try {
+                                    val chapter = viewModel.getNextUnreadChapter(it.manga)
+                                    if (!launchGate.owns(ticket) || navigator.lastItem is MangaScreen) return@launch
+                                    if (chapter == null) {
+                                        val message = context.stringResource(MR.strings.no_next_chapter)
+                                        snackbarHostState.showSnackbar(message)
+                                    } else {
+                                        context.startActivity(
+                                            ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
+                                        )
+                                        started = true
+                                    }
+                                } finally {
+                                    if (!started) launchGate.cancel(ticket)
                                 }
                             }
                             Unit
@@ -313,4 +319,123 @@ data object LibraryTab : Tab {
     // For opening settings sheet in LibraryController
     private val requestSettingsSheetEvent = Channel<Unit>()
     private suspend fun requestOpenSettingsSheet() = requestSettingsSheetEvent.send(Unit)
+}
+
+@androidx.compose.runtime.Composable
+private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewModel) {
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val mode = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val message by viewModel.syncMessage.collectAsStateWithLifecycle()
+    val tabs = data.mediaTabs
+    val choice = ShelfChoice.from(data.shelfMode)
+    val labels = listOf(
+        controlText(AppR.string.yj_default),
+        controlText(AppR.string.yj_recent),
+        controlText(AppR.string.yj_updated),
+        controlText(AppR.string.yj_unread),
+        controlText(AppR.string.yj_finished),
+    )
+    val selected = tabs.indexOfFirst { it.id == data.selectedMedia }.coerceAtLeast(0)
+    val offset = rememberScrollState()
+    val libraries = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val longest = tabs.maxOf { it.name.length + it.count.toString().length }
+    val preferred = (longest * 12 + 40).coerceIn(100, 240).dp
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val overflow = tabs.size > 1 && preferred * tabs.size > maxWidth
+            val available = (maxWidth - if (overflow) 48.dp else 0.dp).coerceAtLeast(1.dp)
+            val cell = minOf(preferred, available)
+            val px = with(androidx.compose.ui.platform.LocalDensity.current) { cell.roundToPx() }
+            androidx.compose.runtime.LaunchedEffect(selected, px, offset.viewportSize) {
+                val inset = (offset.viewportSize - px).coerceAtLeast(0) / 2
+                if (offset.viewportSize > 0) offset.scrollTo((px * selected - inset).coerceAtLeast(0))
+            }
+            androidx.compose.foundation.layout.Box(Modifier.width(available).horizontalScroll(offset)) {
+                eu.kanade.presentation.glass.GlassSegmented(
+                    items = tabs.map { "${it.name}  ${it.count}" },
+                    selectedIndex = selected,
+                    modifier = Modifier.width(cell * tabs.size),
+                    onSelected = { index ->
+                        feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.selectMedia(tabs[index].id)
+                    },
+                    accent = true,
+                )
+            }
+            if (overflow) {
+                androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd)) {
+                    val description = controlText(AppR.string.yj_media_picker, selected + 1, tabs.size)
+                    androidx.compose.material3.IconButton(onClick = { libraries.value = true }) {
+                        androidx.compose.material3.Text(
+                            "⌄",
+                            Modifier.clearAndSetSemantics { contentDescription = description },
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = libraries.value,
+                        onDismissRequest = { libraries.value = false },
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { androidx.compose.material3.Text("${tab.name}  ${tab.count}") },
+                                modifier = Modifier.semantics { this.selected = index == selected },
+                                trailingIcon = { if (index == selected) androidx.compose.material3.Text("✓") },
+                                onClick = {
+                                    libraries.value = false
+                                    viewModel.selectMedia(tab.id)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        androidx.compose.foundation.layout.Box {
+            val count = choice.activeCount
+            val suffix = if (count == 0) "" else " · $count"
+            GlassChip(controlText(AppR.string.yj_sort) + suffix, selected = mode.value || count > 0) {
+                mode.value = true
+            }
+            androidx.compose.material3.DropdownMenu(expanded = mode.value, onDismissRequest = { mode.value = false }) {
+                labels.forEachIndexed { index, label ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            androidx.compose.material3.Text(label)
+                        },
+                        trailingIcon = {
+                            if (choice.selected(index)) androidx.compose.material3.Text("✓")
+                        },
+                        onClick = {
+                            data.selectedMedia?.let { viewModel.shelfMode(it, index) }
+                        },
+                    )
+                }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        androidx.compose.material3.Text(controlText(AppR.string.yj_bars))
+                    },
+                    trailingIcon = {
+                        if (data.showBars) androidx.compose.material3.Text("✓")
+                    },
+                    onClick = { viewModel.toggleBars() },
+                )
+            }
+        }
+    }
+    val retry by viewModel.syncFailed.collectAsStateWithLifecycle()
+    if (retry) {
+        GlassChip(controlText(AppR.string.yj_retry)) {
+            viewModel.refreshMedia(retry = true)
+        }
+    }
+    if (message.isNotBlank()) {
+        androidx.compose.material3.Text(
+            message,
+            Modifier.padding(horizontal = 16.dp),
+        )
+    }
 }

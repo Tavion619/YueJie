@@ -87,12 +87,25 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         val child = layoutManager.findViewByPosition(adapter.items.indexOf(page)) ?: return
         if (child.height <= 0 || child.bottom <= 0 || child.top >= recycler.height) return
         if ((recycler.getChildViewHolder(child) as? WebtoonPageHolder)?.loading != false) return
+        activity.viewModel.pageDisplayed(page)
         val key = positionKey(page)
         positions.edit().putInt(key, page.index).putInt("$key.top", child.top)
             .putInt("$key.width", recycler.width).putInt("$key.height", recycler.height).apply()
     }
 
+    private fun confirmVisible(page: ReaderPage) {
+        recycler.postOnAnimation {
+            if (currentPage !== page || !recycler.isShown) return@postOnAnimation
+            val child = layoutManager.findViewByPosition(adapter.items.indexOf(page)) ?: return@postOnAnimation
+            val holder = recycler.getChildViewHolder(child) as? WebtoonPageHolder ?: return@postOnAnimation
+            if (holder.displays(page) && child.getGlobalVisibleRect(android.graphics.Rect())) {
+                activity.viewModel.pageDisplayed(page)
+            }
+        }
+    }
+
     internal fun imageReady(page: ReaderPage) {
+        if (currentPage === page) confirmVisible(page)
         if (pendingAnchor !== page) return
         // Decode callbacks precede layout. Keep the anchor while neighbouring placeholders shrink.
         val key = positionKey(page)
@@ -162,6 +175,10 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         })
         recycler.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) saveViewport()
+                }
+
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     onScrolled()
 
@@ -295,6 +312,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         val pages = page.chapter.pages ?: return
         logcat { "onPageSelected: ${page.number}/${pages.size}" }
         activity.onPageSelected(page)
+        confirmVisible(page)
 
         val now = android.os.SystemClock.uptimeMillis()
         val fast = lastTurn > 0 && now - lastTurn < 450 && recycler.scrollState != RecyclerView.SCROLL_STATE_IDLE
@@ -307,7 +325,9 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
             5
         }
         val inPreloadRange = pages.size - page.number < ahead
-        if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter) {
+        if (inPreloadRange && allowPreload && page.chapter == adapter.currentChapter &&
+            (activity.viewModel.canLoadAhead() || page.number == pages.size)
+        ) {
             logcat { "Request preload next chapter because we're at page ${page.number} of ${pages.size}" }
             val nextItem = adapter.items.getOrNull(adapter.items.size - 1)
             val transitionChapter = (nextItem as? ChapterTransition.Next)?.to ?: (nextItem as?ReaderPage)?.chapter

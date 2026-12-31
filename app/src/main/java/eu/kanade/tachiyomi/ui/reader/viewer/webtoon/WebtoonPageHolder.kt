@@ -52,7 +52,9 @@ class WebtoonPageHolder(
      * adapter would create more views to fill the screen, which is not wanted.
      */
     private lateinit var progressContainer: ViewGroup
-    internal val loading get() = !::progressContainer.isInitialized || progressContainer.isVisible
+    private var decoded = false
+    internal val loading get() = !decoded || !::progressContainer.isInitialized || progressContainer.isVisible
+    internal fun displays(target: ReaderPage) = page === target && !loading
 
     /**
      * Error layout to show when the image fails to load.
@@ -90,6 +92,7 @@ class WebtoonPageHolder(
      */
     fun bind(page: ReaderPage) {
         this.page = page
+        decoded = false
         loadJob?.cancel()
         loadJob = scope.launch { loadPageAndProcessStatus() }
         refreshLayoutParams()
@@ -110,6 +113,7 @@ class WebtoonPageHolder(
      * Called when the view is recycled and added to the view pool.
      */
     override fun recycle() {
+        decoded = false
         loadJob?.cancel()
         loadJob = null
 
@@ -205,6 +209,8 @@ class WebtoonPageHolder(
                 )
                 removeErrorLayout()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) {
@@ -243,6 +249,7 @@ class WebtoonPageHolder(
      * Called when the page has an error.
      */
     private fun setError(error: Throwable?) {
+        decoded = false
         progressContainer.isVisible = false
         initErrorLayout(error)
     }
@@ -251,6 +258,7 @@ class WebtoonPageHolder(
      * Called when the image is decoded and going to be displayed.
      */
     private fun onImageDecoded() {
+        decoded = true
         progressContainer.isVisible = false
         removeErrorLayout()
         page?.let(viewer::imageReady)

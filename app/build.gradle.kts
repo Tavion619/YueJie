@@ -39,8 +39,8 @@ android {
         // YueJie has its own install and update lineage, separate from upstream Mihon.
         applicationId = "io.github.tavion619.yuejie"
 
-        versionCode = 42
-        versionName = "1.1.0-beta01"
+        versionCode = 44
+        versionName = "1.1.0-beta03"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")

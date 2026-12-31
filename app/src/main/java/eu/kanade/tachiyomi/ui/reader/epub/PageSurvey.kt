@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 // The measuring view is not attached to the reader, its pager or its input listeners.
-internal class PageSurvey(private val frame: View) {
+internal class PageSurvey(private val frame: View, private val font: java.io.File?) {
     private fun visible(view: View): WebView? {
         if (!view.isShown) return null
         if (view is WebView && view.getGlobalVisibleRect(android.graphics.Rect())) return view
@@ -57,13 +57,18 @@ internal class PageSurvey(private val frame: View) {
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
             )
             probe.layout(0, 0, width, height)
+            val fontPath = "/.yj-font-" + java.util.UUID.randomUUID()
             val extra = withTimeoutOrNull(1500) {
                 sample.js(
-                    "Array.from(document.querySelectorAll('#yj-reader-style,#yj-reader-font')).map(s=>s.textContent).join(' ')",
+                    "document.getElementById('yj-reader-style')?.textContent || ''",
                 )
             } ?: return
-            if (extra.length > 2000000) return
-            val setup = """(()=>{const s=document.createElement('style');s.textContent=$extra;document.head.appendChild(s);
+            val face = if (font?.isFile == true) {
+                "@font-face{font-family:YJLocal;src:url($fontPath)}body,body p,body span{font-family:YJLocal!important}"
+            } else {
+                ""
+            }
+            val setup = """(()=>{const s=document.createElement('style');s.textContent=$extra+'$face';document.head.appendChild(s);
                 document.querySelectorAll('p').forEach(p=>{if(/^[\u3000\u00a0]{2}/.test(p.textContent))p.classList.add('yj-spaced')});
                 return document.body.offsetHeight;})()"""
             val measure = """(()=>{const d=document.documentElement,b=document.body,w=d.clientWidth;
@@ -94,6 +99,13 @@ internal class PageSurvey(private val frame: View) {
                         view: WebView,
                         request: WebResourceRequest,
                     ): WebResourceResponse {
+                        if (font != null && request.url.path == fontPath &&
+                            request.url.host == android.net.Uri.parse(url).host
+                        ) {
+                            val input = runCatching { font.inputStream() }.getOrNull()
+                            if (input == null) broken.set(true)
+                            return WebResourceResponse("font/ttf", null, input)
+                        }
                         val result = runCatching { delegate.shouldInterceptRequest(live, request) }.getOrNull()
                         if (result == null || result.statusCode >= 400) broken.set(true)
                         return result ?: WebResourceResponse("text/plain", "UTF-8", null)

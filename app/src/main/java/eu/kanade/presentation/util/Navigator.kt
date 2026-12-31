@@ -85,25 +85,49 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
-    AnimatedContent(
-        targetState = navigator.lastItem,
-        transitionSpec = transition,
-        modifier = modifier,
-        label = "transition",
-    ) { screen ->
-        navigator.saveableState("transition", screen) {
-            if (screen is MangaScreen) {
-                // The detail backdrop travels with its content, isolating the transparent
-                // gaps between cover, actions and synopsis from the outgoing page.
-                Box(Modifier.fillMaxSize().clipToBounds()) {
-                    GlassAuroraBackground(Modifier.matchParentSize())
-                    Box(Modifier.fillMaxSize().hazeGlassContainer()) { content(screen) }
+    androidx.compose.animation.SharedTransitionLayout(modifier = modifier) {
+        val shared = this
+        AnimatedContent(
+            targetState = navigator.lastItem,
+            contentKey = { it.key },
+            transitionSpec = transition,
+            label = "transition",
+        ) { screen ->
+            val visibility = this
+            androidx.compose.runtime.CompositionLocalProvider(LocalCoverScope provides (shared to visibility)) {
+                navigator.saveableState("transition", screen) {
+                    if (screen is MangaScreen) {
+                        // The detail backdrop travels with its content, isolating the transparent
+                        // gaps between cover, actions and synopsis from the outgoing page.
+                        Box(Modifier.fillMaxSize().clipToBounds()) {
+                            GlassAuroraBackground(Modifier.matchParentSize())
+                            Box(Modifier.fillMaxSize().hazeGlassContainer()) { content(screen) }
+                        }
+                    } else {
+                        content(screen)
+                    }
                 }
-            } else {
-                content(screen)
             }
         }
     }
-
     BackHandler(enabled = navigator.canPop, onBack = navigator::pop)
+}
+
+private typealias CoverScope = Pair<
+    androidx.compose.animation.SharedTransitionScope,
+    androidx.compose.animation.AnimatedVisibilityScope,
+    >
+private val LocalCoverScope = staticCompositionLocalOf<CoverScope?> { null }
+
+@Composable
+internal fun Modifier.travelCover(id: Long): Modifier {
+    val (shared, visibility) = LocalCoverScope.current ?: return this
+    return with(shared) {
+        this@travelCover.sharedElement(
+            sharedContentState = rememberSharedContentState("book:$id"),
+            animatedVisibilityScope = visibility,
+            renderInOverlayDuringTransition = true,
+            boundsTransform = { _, _ -> tween(SCREEN_SLIDE_MILLIS, easing = EaseOut) },
+        )
+    }
 }

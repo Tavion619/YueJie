@@ -53,7 +53,21 @@ class ReaderProgressIndicator @JvmOverloads constructor(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CombinedCircularProgressIndicator(progress = { progress })
+                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CombinedCircularProgressIndicator(progress = { progress })
+                    val percent = (progress * 100).toInt()
+                    val label = when (percent) {
+                        in 1..99 -> "$percent%"
+                        100 -> context.getString(eu.kanade.tachiyomi.R.string.yj_decode)
+                        else -> context.getString(eu.kanade.tachiyomi.R.string.yj_load)
+                    }
+                    androidx.compose.material3.Surface(shape = androidx.compose.material3.MaterialTheme.shapes.small) {
+                        androidx.compose.material3.Text(
+                            label,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
             }
         }
     }

@@ -56,6 +56,7 @@ fun ReaderSettingsDialog(
     onShowMenus: () -> Unit,
     onHideMenus: () -> Unit,
     viewModel: ReaderSettingsViewModel,
+    bookSettings: @Composable () -> Unit = {},
 ) {
     val tokens = LocalGlassTokens.current
     val tabTitles = listOf(
@@ -165,7 +166,10 @@ fun ReaderSettingsDialog(
                             ) {
                                 when (page) {
                                     0 -> ReadingModePage(viewModel)
-                                    1 -> GeneralPage(viewModel)
+                                    1 -> {
+                                        bookSettings()
+                                        GeneralPage(viewModel)
+                                    }
                                     2 -> ColorFilterPage(viewModel)
                                 }
                             }

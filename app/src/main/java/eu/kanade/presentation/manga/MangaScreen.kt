@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,7 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
@@ -346,36 +347,8 @@ private fun MangaScreenSmallImpl(
             )
         },
         bottomBar = {
-            SharedMangaBottomActionMenu(
-                selected = state.selectedChapters,
-                onMultiBookmarkClicked = onMultiBookmarkClicked,
-                onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-                onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-                onDownloadChapter = onDownloadChapter,
-                onMultiDeleteClicked = onMultiDeleteClicked,
-                fillFraction = 1f,
-            )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = {
-            if (!isLandscape) {
-                val density = LocalDensity.current
-                val topTolerancePx = remember(density) { with(density) { 24.dp.toPx() } }
-                val isAtTop by remember {
-                    derivedStateOf {
-                        chapterListState.firstVisibleItemIndex == 0 &&
-                            chapterListState.firstVisibleItemScrollOffset <= topTolerancePx
-                    }
-                }
-                val isFABVisible = isAtTop && nextChapter != null && !isAnySelected
-                AnimatedVisibility(
-                    visible = isFABVisible,
-                    enter = fadeIn(tween(durationMillis = 180)) +
-                        slideInVertically(tween(durationMillis = 200)) { it / 3 },
-                    exit = fadeOut(tween(durationMillis = 140)) +
-                        slideOutVertically(tween(durationMillis = 160)) { it / 3 },
-                ) {
+            if (!isLandscape && nextChapter != null && !isAnySelected) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     MangaReaderCta(
                         hasReadChapters =
                         state.hasReadChapters || state.lastVisited != null || (nextChapter?.lastPageRead ?: 0) > 0,
@@ -388,13 +361,24 @@ private fun MangaScreenSmallImpl(
                         chapterTitle = nextChapter?.name,
                         onClick = { nextChapter?.let(onContinueReading) },
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)
                             .widthIn(max = 460.dp)
                             .fillMaxWidth(),
                     )
                 }
+            } else {
+                SharedMangaBottomActionMenu(
+                    selected = state.selectedChapters,
+                    onMultiBookmarkClicked = onMultiBookmarkClicked,
+                    onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+                    onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                    onDownloadChapter = onDownloadChapter,
+                    onMultiDeleteClicked = onMultiDeleteClicked,
+                    fillFraction = 1f,
+                )
             }
         },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         val topPadding = contentPadding.calculateTopPadding()
 
@@ -411,12 +395,12 @@ private fun MangaScreenSmallImpl(
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.fillMaxHeight().padding(bottom = contentPadding.calculateBottomPadding()),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
                         end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = contentPadding.calculateBottomPadding() + 96.dp,
+                        bottom = 12.dp,
                     ),
                 ) {
                     item(
@@ -958,7 +942,7 @@ private fun MangaReaderCta(
     )
     GlassSurface(
         modifier = modifier
-            .height(72.dp)
+            .height(with(LocalDensity.current) { 72.dp + 24.dp * (fontScale - 1f).coerceIn(0f, 1f) })
             .border(1.dp, tokens.accent.copy(alpha = 0.32f), shape),
         depth = GlassDepth.HERO,
         shape = shape,

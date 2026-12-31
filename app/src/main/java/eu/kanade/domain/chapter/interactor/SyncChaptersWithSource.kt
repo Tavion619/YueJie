@@ -74,6 +74,13 @@ class SyncChaptersWithSource(
             }
 
         val dbChapters = chapterRepository.getChapterByMangaId(manga.id)
+        // Worker and detail refreshes bypass the shelf sync's completeness check.
+        if (source is eu.kanade.tachiyomi.source.komga.KomgaSource && dbChapters.isNotEmpty()) {
+            val incoming = sourceChapters.mapTo(mutableSetOf()) { it.url }
+            if (!incoming.containsAll(dbChapters.map { it.url })) {
+                throw java.io.IOException("章节列表不完整，保留本地记录")
+            }
+        }
         val dbChaptersByUrl = dbChapters.associateBy { it.url }
 
         val newChapters = mutableListOf<Chapter>()

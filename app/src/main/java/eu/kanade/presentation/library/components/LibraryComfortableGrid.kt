@@ -11,6 +11,7 @@ import tachiyomi.domain.manga.model.MangaCover
 
 @Composable
 internal fun LibraryComfortableGrid(
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     items: List<LibraryItem>,
     columns: Int,
     contentPadding: PaddingValues,
@@ -22,6 +23,7 @@ internal fun LibraryComfortableGrid(
     onGlobalSearchClicked: () -> Unit,
 ) {
     LazyLibraryGrid(
+        gridState = gridState,
         modifier = Modifier.fillMaxSize(),
         columns = columns,
         contentPadding = contentPadding,
@@ -30,6 +32,7 @@ internal fun LibraryComfortableGrid(
 
         items(
             items = items,
+            key = { it.libraryManga.manga.id },
             contentType = { "library_comfortable_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga

@@ -199,7 +199,9 @@ class ReaderViewModel(
     private var chapterReadStartTime: Instant? = null
 
     // Serializes the progress writes, which outlive the reader, so they are applied in order
-    private val progressWrites = Mutex()
+    private companion object {
+        val progressWrites = Mutex()
+    }
 
     // Set on Main, flushed from the chapter load too
     @Volatile
@@ -486,9 +488,15 @@ class ReaderViewModel(
             val current = chapters.currChapter
             // Only online pages load in the background; other loaders load a page once it's shown
             if (current.pageLoader is HttpPageLoader) {
-                current.pages.orEmpty().forEach { page ->
-                    page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
+                // A rolling window intentionally leaves distant pages queued forever.
+                val pages = current.pages.orEmpty()
+                if (pages.isEmpty()) return@launch
+                val index = current.requestedPage.coerceIn(pages.indices)
+                if (pages.lastIndex - index > 9) return@launch
+                val ready = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+                    pages[index].statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
                 }
+                if (ready != Page.State.Ready || !canLoadAhead()) return@launch
             }
             preload(nextChapter)
         }
@@ -497,7 +505,7 @@ class ReaderViewModel(
     /**
      * Whether online chapters may load past the pages near the one being read.
      */
-    private fun canLoadAhead(): Boolean =
+    internal fun canLoadAhead(): Boolean =
         !readerPreferences.loadAheadOnlyOverWifi.get() || context.activeNetworkState().isWifi
 
     /**
@@ -562,8 +570,10 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
 
-        // Save last page read and mark as read if needed
-        updateChapterProgress(selectedChapter, page)
+        // Selection drives navigation. Only a decoded, visible holder can commit progress.
+        selectedPage = page
+        mutableState.update { it.copy(currentPage = page.index + 1) }
+        selectedChapter.requestedPage = page.index
 
         if (selectedChapter != getCurrentChapter()) {
             logcat { "Setting ${selectedChapter.chapter.url} as active" }
@@ -663,7 +673,12 @@ class ReaderViewModel(
      * Completing a chapter is saved right away. Other page changes are saved once the reader settles on a page, or
      * when [saveChapterProgress] is called, so flipping through pages doesn't write to the database on every page.
      */
-    private fun updateChapterProgress(readerChapter: ReaderChapter, page: Page) {
+    private var selectedPage: ReaderPage? = null
+
+    internal fun pageDisplayed(page: ReaderPage) {
+        if (selectedPage !== page || page.status != Page.State.Ready || page is InsertPage) return
+        selectedPage = null
+        val readerChapter = page.chapter
         val pageIndex = page.index
 
         mutableState.update {
@@ -674,6 +689,12 @@ class ReaderViewModel(
 
         if (incognitoMode || page.status is Page.State.Error) return
         lastSelected = readerChapter
+        val count = readerChapter.pages?.size ?: 0
+        if (count > 0) {
+            val sizes = context.getSharedPreferences("comic-sizes", 0)
+            val id = readerChapter.chapter.id.toString()
+            if (sizes.getInt(id, 0) != count) sizes.edit().putInt(id, count).apply()
+        }
 
         val read = readerChapter.chapter.read || readerChapter.pages?.lastIndex == pageIndex
         // A page change in another chapter would replace that chapter's pending save
@@ -754,6 +775,7 @@ class ReaderViewModel(
      * Saves the chapter last read history on the app scope, so it's written even when the reader is closing.
      */
     fun saveHistory() {
+        saveChapterProgress()
         // Immediate so the read time is taken when the reader pauses
         val selected = lastSelected ?: return
         appScope.launch(Dispatchers.Main.immediate) { updateHistory(selected) }

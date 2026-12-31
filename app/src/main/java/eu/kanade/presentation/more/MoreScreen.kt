@@ -37,6 +37,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as controlText
+import eu.kanade.tachiyomi.R as AppR
 
 @Composable
 fun MoreScreen(
@@ -44,6 +46,7 @@ fun MoreScreen(
     onClickDownloadQueue: () -> Unit,
     onClickStats: () -> Unit,
     onClickSettings: () -> Unit,
+    onClickAbout: () -> Unit,
 ) {
     val tokens = LocalGlassTokens.current
     Scaffold { contentPadding ->
@@ -124,6 +127,15 @@ fun MoreScreen(
                     icon = MaterialSymbols.Rounded.Settings,
                     color = tokens.violet,
                     onClick = onClickSettings,
+                )
+            }
+            item {
+                MoreCard(
+                    title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.yj_about),
+                    subtitle = controlText(AppR.string.yj_version, BuildConfig.VERSION_NAME),
+                    icon = MaterialSymbols.Rounded.KeyboardArrowRight,
+                    color = tokens.primaryFrom,
+                    onClick = onClickAbout,
                 )
             }
             item {

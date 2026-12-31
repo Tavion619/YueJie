@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,13 +51,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import eu.kanade.presentation.glass.GlassButton
@@ -66,6 +72,7 @@ import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
@@ -87,6 +94,8 @@ import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.data.ReadError
 import java.io.File
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource as controlText
+import eu.kanade.tachiyomi.R as AppR
 
 class EpubActivity : BaseActivity() {
     private val settings by lazy { getSharedPreferences("epub-layout", MODE_PRIVATE) }
@@ -151,9 +160,15 @@ class EpubActivity : BaseActivity() {
         0xfffffcf5.toInt(),
         0xffe2ebdf.toInt(),
         0xff23272a.toInt(),
+        0xfff5f1e6.toInt(),
     )
     private val localFont get() = File(filesDir, "reader-font.ttf")
-    private var fontData: String? = null
+    private var fontData: List<String>? = null
+    private var ink by mutableStateOf(0xff292823.toInt())
+    private var menuWidth by mutableStateOf(40)
+    private val edge get() = (100 - menuWidth) / 200f
+    private val darkPaper get() = androidx.core.graphics.ColorUtils.calculateLuminance(colors[paper]) < 0.35
+    private var remaining by mutableStateOf<Int?>(null)
     private var visual by mutableStateOf("")
     private val counts = mutableMapOf<String, Int>()
     private var countSignature = ""
@@ -161,7 +176,10 @@ class EpubActivity : BaseActivity() {
     private var measured by mutableStateOf(0)
     private var countEpoch by mutableStateOf(0)
 
+    private var foregroundReading = false
+
     private fun startSurvey() {
+        if (!foregroundReading) return
         val opened = book ?: return
         if (surveyJob?.isActive == true || current == null || failed || opened.progress.privateMode) return
         val urls = opened.publication.readingOrder.map { it.url().toString() }
@@ -185,6 +203,9 @@ class EpubActivity : BaseActivity() {
             val battery = getSystemService(android.os.BatteryManager::class.java)
             fun allowed(): Boolean {
                 if (power?.isPowerSaveMode == true) return false
+                val memory = android.app.ActivityManager.MemoryInfo()
+                getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
+                if (memory.lowMemory) return false
                 if (battery != null && !battery.isCharging &&
                     battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) in 0..15
                 ) {
@@ -198,7 +219,15 @@ class EpubActivity : BaseActivity() {
                 if (targets.all { it in counts }) return@launch
                 var paused = false
                 optional {
-                    PageSurvey(findViewById(frameId)).run(targets, scroll, ::idle, { it !in counts }, {
+                    PageSurvey(
+                        findViewById(frameId),
+                        localFont.takeIf {
+                            font == 3 && !original
+                        },
+                    ).run(targets, scroll, ::idle, {
+                        it !in
+                            counts
+                    }, {
                         allowed().also { paused = !it }
                     }) { href, pages ->
                         if (layoutEpoch == epoch && href !in counts) {
@@ -305,6 +334,9 @@ class EpubActivity : BaseActivity() {
         font = settings.getInt("font", 0)
         original = settings.getBoolean("original", false)
         vertical = settings.getFloat("vertical", 8f)
+        colors[6] = settings.getInt("customPaper", colors[6])
+        ink = settings.getInt("customInk", ink)
+        menuWidth = settings.getInt("menuWidth", 40).coerceIn(20, 60)
         paper =
             settings.getInt(
                 "paper",
@@ -405,7 +437,12 @@ class EpubActivity : BaseActivity() {
         publisherStyles = original,
         scroll = scroll,
         backgroundColor = Color(colors[paper]),
-        theme = listOf(Theme.LIGHT, Theme.SEPIA, Theme.DARK, Theme.LIGHT, Theme.LIGHT, Theme.DARK)[paper],
+        textColor = if (paper == 6) Color(ink) else null,
+        theme = when {
+            darkPaper -> Theme.DARK
+            paper == 1 -> Theme.SEPIA
+            else -> Theme.LIGHT
+        },
     )
 
     private fun applyPaper() {
@@ -416,8 +453,8 @@ class EpubActivity : BaseActivity() {
 
     private fun updateSystemBars() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.isAppearanceLightStatusBars = paper != 2
-        controller.isAppearanceLightNavigationBars = paper != 2
+        controller.isAppearanceLightStatusBars = !darkPaper
+        controller.isAppearanceLightNavigationBars = !darkPaper
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val bars = WindowInsetsCompat.Type.systemBars()
         if (panel == 0 && !failed) controller.hide(bars) else controller.show(bars)
@@ -428,14 +465,94 @@ class EpubActivity : BaseActivity() {
         if (hasFocus && !isFinishing) updateSystemBars()
     }
 
+    private val pagedPace = ReadingPace()
+    private val scrollPace = ReadingPace()
+
+    private var activeSection by mutableStateOf<String?>(null)
+    private var sectionJob: Job? = null
+    private var sections = emptyMap<String, List<Link>>()
+    private var requestedSection: String? = null
+
+    private fun refreshSection(path: String) {
+        sectionJob?.cancel()
+        val links = sections[resourceKey(path)].orEmpty()
+        if (links.isEmpty()) return
+        sectionJob = lifecycleScope.launch {
+            delay(350)
+            val opened = book ?: return@launch
+            fun valid() = !failed && !reflowing && current?.href?.toString() == path &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!valid()) return@launch
+            val preferred = requestedSection ?: activeSection ?: opened.progress.lastSection()
+            val match = if (links.size == 1) {
+                0
+            } else {
+                val ids = org.json.JSONArray(links.map { it.url().toString().substringAfter('#', "") })
+                val target = links.indexOfFirst { it.url().toString() == preferred }
+                val script = """
+                    (()=>{let found=-1,selected=-1;
+                      $ids.forEach((a,i)=>{
+                        if(!a){if(found<0)found=i;return}
+                        let id;try{id=decodeURIComponent(a)}catch(e){id=a}
+                        const el=document.getElementById(id)||document.getElementsByName(id)[0];
+                        if(!el||!el.getClientRects().length)return;
+                        const r=el.getBoundingClientRect();
+                        const visible=r.left>=0 && r.left<innerWidth && r.top>=0 && r.top<innerHeight;
+                        if(i===$target && visible)selected=i;
+                        if(r.left<0 || (r.left<innerWidth*.5 && r.top<=innerHeight*.4))found=i;
+                      });return selected>=0?selected:found})()
+                """.trimIndent()
+                optional { navigator?.evaluateJavascript(script)?.toIntOrNull() } ?: -1
+            }
+            if (!valid()) return@launch
+            val href = links.getOrNull(match)?.url()?.toString() ?: return@launch
+            requestedSection = null
+            activeSection = href
+            delay(650)
+            if (valid() && activeSection == href) opened.progress.recordSection(href)
+        }
+    }
+
+    private fun trackPace(href: String, page: Int? = null) {
+        val pace = if (scroll) scrollPace else pagedPace
+        if (timer == 0L || auto || panel != 0 || reflowing || failed || seekJob?.isActive == true ||
+            book?.progress?.privateMode != false
+        ) {
+            pace.pause()
+            return
+        }
+        val position = if (scroll) strip?.visibleScreen() else page?.toDouble()
+        if (position != null) pace.observe("$layoutEpoch:$href", position, SystemClock.elapsedRealtime())
+    }
+
     private fun stylePage() {
         styleJob?.cancel()
         styleJob = lifecycleScope.launch {
             val nav = navigator ?: return@launch
             val custom = if (!original && font == 3) {
                 fontData ?: withContext(Dispatchers.IO) {
-                    optional { android.util.Base64.encodeToString(localFont.readBytes(), android.util.Base64.NO_WRAP) }
-                }?.also { fontData = it }
+                    optional {
+                        // Encode in multiples of three to avoid a second full-size source byte array.
+                        localFont.inputStream().use { input ->
+                            val bytes = ByteArray(96 * 1024)
+                            val data = mutableListOf<String>()
+                            while (true) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                val count = input.read(bytes)
+                                if (count < 0) break
+                                var used = count
+                                while (used % 3 != 0) {
+                                    val next = input.read()
+                                    if (next < 0) break
+                                    bytes[used++] = next.toByte()
+                                }
+                                val flags = android.util.Base64.NO_WRAP
+                                data.add(android.util.Base64.encodeToString(bytes, 0, used, flags))
+                            }
+                            data
+                        }
+                    }
+                }?.also { fontData = it.takeIf { parts -> parts.size <= 32 } }
             } else {
                 fontData = null
                 null
@@ -471,11 +588,8 @@ class EpubActivity : BaseActivity() {
                     )
                     if (ready != "true") {
                         nav.evaluateJavascript("window.yjFontBuffer=''")
-                        var offset = 0
-                        while (offset < custom.length) {
-                            val chunk = custom.substring(offset, minOf(offset + 131072, custom.length))
+                        for (chunk in custom) {
                             nav.evaluateJavascript("void(window.yjFontBuffer+='$chunk')")
-                            offset += chunk.length
                         }
                         nav.evaluateJavascript(
                             """
@@ -513,7 +627,9 @@ class EpubActivity : BaseActivity() {
         }
     }
 
-    private fun reflow() {
+    private fun sectionLabel() = getString(if (scroll) AppR.string.yj_screens else AppR.string.yj_section)
+
+    private fun reflow(headerOnly: Boolean = false) {
         val seam = strip?.seam()
         val position = current
         val previousScroll = layoutScroll
@@ -525,7 +641,9 @@ class EpubActivity : BaseActivity() {
             try {
                 val nav = navigator ?: return@launch
                 val anchor = if (seam == null && href != null) {
-                    savedAnchor?.takeIf { anchorHref == href } ?: optional {
+                    // Repagination changes the first visible line. Recapturing it on each toggle
+                    // walks backwards through the book. Real navigation calls clearAnchor().
+                    savedAnchor?.takeIf { anchorHref == href && (!headerOnly || !scroll) } ?: optional {
                         nav.evaluateJavascript(ReadingAnchor.capture)?.takeIf { it.startsWith("[") }
                     }
                 } else {
@@ -535,7 +653,7 @@ class EpubActivity : BaseActivity() {
                 anchorHref = href
                 strip?.reset()
                 layoutScroll = scroll
-                applyLayout()
+                if (headerOnly) window.decorView.requestApplyInsets() else applyLayout()
                 if (anchor != null) {
                     for (wait in listOf(100L, 180L, 300L, 420L)) {
                         delay(wait)
@@ -558,7 +676,10 @@ class EpubActivity : BaseActivity() {
                     strip?.restoreSeam(i, seam.first, seam.second)
                 }
             } finally {
-                if (layoutEpoch == epoch) reflowing = false
+                if (layoutEpoch == epoch) {
+                    reflowing = false
+                    current?.href?.toString()?.let(::refreshSection)
+                }
             }
         }
     }
@@ -596,14 +717,17 @@ class EpubActivity : BaseActivity() {
                     if (scroll || totalPages < 1) return
                     val page = (pageIndex + 1).coerceIn(1, totalPages)
                     val href = locator.href.toString()
+                    trackPace(href, page)
+                    remaining = totalPages - page
                     rememberCount(opened, href, totalPages)
                     visual = if (order.all { it.url().toString() in counts }) {
                         val offset = order.takeWhile {
                             it.url().toString() != href
                         }.sumOf { counts.getValue(it.url().toString()) }
-                        "全书 ${offset + page}/${order.sumOf { counts.getValue(it.url().toString()) }}"
+                        getString(AppR.string.yj_whole) +
+                            " ${offset + page}/${order.sumOf { counts.getValue(it.url().toString()) }}"
                     } else {
-                        "本节 $page/$totalPages"
+                        "${sectionLabel()} $page/$totalPages"
                     }
                 }
                 override fun onPageLoaded() {
@@ -628,28 +752,35 @@ class EpubActivity : BaseActivity() {
             override fun onTap(event: TapEvent): Boolean {
                 if (ignoreTap || desk?.selecting == true) return true
                 val x = event.point.x / nav.publicationView.width.coerceAtLeast(1)
-                if (panel == 0 && x !in 0.3f..0.7f) {
+                if (panel == 0 && x !in edge..(1f - edge)) {
                     if (scroll) return true
                     clearAnchor()
                 }
                 when {
                     panel != 0 -> panel = 0
-                    x in 0.3f..0.7f -> panel = 1
+                    x in edge..(1f - edge) -> panel = 1
                     SystemClock.uptimeMillis() - turnTime >= 180 -> {
                         turnTime = SystemClock.uptimeMillis()
                         touched = true
-                        if (x < 0.3f) nav.goBackward() else nav.goForward()
+                        if (x < edge) nav.goBackward() else nav.goForward()
                     }
                 }
                 return true
             }
         })
+        sections = opened.publication.contentsLinks().groupBy { resourceKey(it.url().toString()) }
+        if (!opened.progress.privateMode) {
+            val key = opened.progress.key
+            pagedPace.previous = settings.getLong("$key.paged", 0)
+            scrollPace.previous = settings.getLong("$key.scroll", 0)
+        }
         var localIndex = emptyList<List<Locator>>()
         if (opened.onlinePositions == null) {
             lifecycleScope.launch {
                 localIndex = withContext(Dispatchers.IO) {
                     optional { opened.publication.positionsByReadingOrder() }.orEmpty()
                 }
+                opened.progress.rememberWeight(localIndex.sumOf { it.size })
                 current = current?.let { alignPosition(order, localIndex, it) }
             }
         }
@@ -657,6 +788,7 @@ class EpubActivity : BaseActivity() {
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) { optional { positions.refresh() } }
                 if (positions.ready) {
+                    opened.progress.rememberWeight(positions.count)
                     current = current?.let { positions.align(it) }
                     preciseLocation = true
                 }
@@ -673,15 +805,39 @@ class EpubActivity : BaseActivity() {
             }
             if (opened.progress.privateMode || opened.id < 0) return@launch
             val connectivity = getSystemService(android.net.ConnectivityManager::class.java) ?: return@launch
-            while (book === opened && !failed) {
-                delay(15000)
-                if (book !== opened || failed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
-                if (connectivity.activeNetwork != null) optional { opened.progress.retryPending(opened.publication) }
+            val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    wake.trySend(Unit)
+                }
+            }
+            val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
+            try {
+                while (book === opened && !failed) {
+                    kotlinx.coroutines.withTimeoutOrNull(15000L) { wake.receive() }
+                    if (book !== opened || failed ||
+                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        continue
+                    }
+                    if (connectivity.activeNetwork !=
+                        null
+                    ) {
+                        optional { opened.progress.retryPending(opened.publication) }
+                    }
+                }
+            } finally {
+                if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
+                wake.close()
             }
         }
         lifecycleScope.launch {
-            nav.currentLocator.collect { loc ->
+            nav.currentLocator.flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED).collect { loc ->
+                if (!foregroundReading) return@collect
                 val changed = current?.href != loc.href
+                if (scroll) trackPace(loc.href.toString())
+                if (changed) activeSection = null
+                refreshSection(loc.href.toString())
                 preciseLocation = opened.onlinePositions?.ready != false
                 current = opened.onlinePositions?.align(loc) ?: alignPosition(order, localIndex, loc)
                 if (!restored && !touched && scroll && loc.href == initial?.href) {
@@ -708,11 +864,16 @@ class EpubActivity : BaseActivity() {
                     if (surveyJob == null) startSurvey()
                     stylePage()
                     warmJob?.cancel()
-                    if (!opened.downloaded && !opened.progress.privateMode) {
+                    if (foregroundReading && !opened.downloaded && !opened.progress.privateMode) {
                         warmJob = launch(Dispatchers.IO) {
                             delay(1800)
                             val index = order.indexOfFirst { it.url() == loc.href }
-                            if (index >= 0) order.getOrNull(index + 1)?.let { opened.warm(it.url()) }
+                            val network = getSystemService(android.net.ConnectivityManager::class.java)
+                            if (index >= 0 && network?.isActiveNetworkMetered == false &&
+                                network.activeNetwork != null
+                            ) {
+                                order.getOrNull(index + 1)?.let { opened.warm(it.url()) }
+                            }
                         }
                     }
                 }
@@ -778,6 +939,16 @@ class EpubActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        foregroundReading = false
+        sectionJob?.cancel()
+        book?.progress?.takeUnless { it.privateMode }?.let { progress ->
+            val editor = settings.edit()
+            pagedPace.median?.let { editor.putLong("${progress.key}.paged", it) }
+            scrollPace.median?.let { editor.putLong("${progress.key}.scroll", it) }
+            editor.apply()
+        }
+        pagedPace.pause()
+        scrollPace.pause()
         auto = false
         surveyJob?.cancel()
         surveyJob = null
@@ -802,7 +973,11 @@ class EpubActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (navigator != null) timer = SystemClock.elapsedRealtime()
+        foregroundReading = true
+        if (navigator != null) {
+            timer = SystemClock.elapsedRealtime()
+            current?.href?.toString()?.let(::refreshSection)
+        }
         startSurvey()
     }
 
@@ -815,7 +990,11 @@ class EpubActivity : BaseActivity() {
     private fun Controls() {
         BackHandler(panel != 0) { panel = if (panel > 1) 1 else 0 }
         val opened = book
-        LaunchedEffect(panel != 0 || failed) { updateSystemBars() }
+        LaunchedEffect(panel != 0 || failed) {
+            pagedPace.pause()
+            scrollPace.pause()
+            updateSystemBars()
+        }
         LaunchedEffect(auto, panel, failed) {
             if (!auto || panel != 0 || failed || !scroll) return@LaunchedEffect
             val controller = strip ?: ChapterStrip(findViewById(frameId)).also { strip = it }
@@ -875,9 +1054,13 @@ class EpubActivity : BaseActivity() {
                         delay(15000)
                     }
                 }
-                val title = remember(current?.href) {
+                val title = remember(current?.href, activeSection) {
                     opened.publication.contentsLinks().firstOrNull {
-                        resourceKey(it.url().toString()) == resourceKey(current?.href.toString())
+                        if (activeSection != null) {
+                            it.url().toString() == activeSection
+                        } else {
+                            resourceKey(it.url().toString()) == resourceKey(current?.href.toString())
+                        }
                     }?.title ?: current?.title ?: opened.title
                 }
                 val percent = ((current?.locations?.totalProgression ?: 0.0) * 1000).toInt() / 10.0
@@ -889,9 +1072,7 @@ class EpubActivity : BaseActivity() {
                     }.joinToString("  ·  "),
                     Modifier.align(Alignment.TopCenter),
                     color = androidx.compose.ui.graphics.Color(
-                        if (paper == 2 ||
-                            paper == 5
-                        ) {
+                        if (darkPaper) {
                             0xffb3b3b3
                         } else {
                             0xff626266
@@ -935,10 +1116,10 @@ class EpubActivity : BaseActivity() {
                             CircularProgressIndicator()
                             Text("正在打开电子书…")
                         }
-                        GlassChip("返回") { finish() }
+                        GlassChip(controlText(AppR.string.yj_back)) { finish() }
                     }
                 }
-            } else if (opened != null && (visible || opacity > 0f)) {
+            } else if (opened != null && panel != 2 && (visible || opacity > 0f)) {
                 val tint = lerp(
                     MaterialTheme.colorScheme.surface,
                     androidx.compose.ui.graphics.Color(colors[paper]),
@@ -955,7 +1136,7 @@ class EpubActivity : BaseActivity() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        GlassChip("返回") { finish() }
+                        GlassChip(controlText(AppR.string.yj_back)) { finish() }
                         Text(
                             opened.title,
                             Modifier.weight(1f),
@@ -963,8 +1144,11 @@ class EpubActivity : BaseActivity() {
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        GlassChip("工具", selected = panel == 4) { panel = if (panel == 4) 1 else 4 }
-                        GlassChip("收起") { panel = 0 }
+                        GlassChip(controlText(AppR.string.yj_tools), selected = panel == 4) {
+                            panel =
+                                if (panel == 4) 1 else 4
+                        }
+                        GlassChip(controlText(AppR.string.yj_close)) { panel = 0 }
                     }
                 }
                 val bottom = Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer {
@@ -979,8 +1163,11 @@ class EpubActivity : BaseActivity() {
                             if (panel == 3) LayoutControls()
                             if (panel == 4) {
                                 current?.let { loc ->
+                                    val links = sections[resourceKey(loc.href.toString())].orEmpty()
+                                    val section = links.firstOrNull { it.url().toString() == activeSection }
                                     desk?.Panel(
                                         loc,
+                                        (section ?: links.singleOrNull())?.title,
                                         if (timer > 0) SystemClock.elapsedRealtime() - timer else 0L,
                                         info,
                                         infoMask,
@@ -991,7 +1178,7 @@ class EpubActivity : BaseActivity() {
                                         {
                                             info = !info
                                             settings.edit().putBoolean("info", info).apply()
-                                            reflow()
+                                            reflow(headerOnly = !reflowing)
                                         },
                                         speed,
                                         { speed = it },
@@ -1015,9 +1202,9 @@ class EpubActivity : BaseActivity() {
                         }
                         Progress(opened)
                         Options {
-                            GlassChip("目录") { panel = 2 }
+                            GlassChip(controlText(AppR.string.yj_toc)) { panel = 2 }
                             returnPoint?.let { origin ->
-                                GlassChip("返回原处") {
+                                GlassChip(controlText(AppR.string.yj_return)) {
                                     seekJob?.cancel()
                                     clearAnchor()
                                     strip?.reset()
@@ -1028,12 +1215,15 @@ class EpubActivity : BaseActivity() {
                                     }
                                 }
                             }
-                            GlassChip("排版", selected = panel == 3) { panel = if (panel == 3) 1 else 3 }
-                            GlassChip("分页", selected = !scroll) {
+                            GlassChip(controlText(AppR.string.yj_layout), selected = panel == 3) {
+                                panel =
+                                    if (panel == 3) 1 else 3
+                            }
+                            GlassChip(controlText(AppR.string.yj_pages), selected = !scroll) {
                                 scroll = false
                                 reflow()
                             }
-                            GlassChip("滚动", selected = scroll) {
+                            GlassChip(controlText(AppR.string.yj_scroll), selected = scroll) {
                                 scroll = true
                                 reflow()
                             }
@@ -1055,11 +1245,26 @@ class EpubActivity : BaseActivity() {
                     Column(
                         Modifier.fillMaxSize().windowInsetsPadding(
                             WindowInsets.safeDrawing,
-                        ).padding(horizontal = 18.dp),
+                        ).padding(horizontal = 8.dp),
                     ) {
-                        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("目录", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            GlassChip("收起") { panel = 0 }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                controlText(AppR.string.yj_toc),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val close = controlText(AppR.string.yj_close)
+                            androidx.compose.material3.IconButton(
+                                onClick = {
+                                    panel = 0
+                                },
+                                modifier = Modifier.semantics {
+                                    contentDescription =
+                                        close
+                                },
+                            ) { Text("×", fontSize = 20.sp) }
                         }
                         Contents(opened)
                     }
@@ -1073,6 +1278,7 @@ class EpubActivity : BaseActivity() {
         // Recheck the visible web view after layout: Readium can omit its first pagination callback.
         LaunchedEffect(current, panel, layoutEpoch, countEpoch) {
             if (panel == 0) return@LaunchedEffect
+            remaining = null
             visual = ""
             val loc = current ?: return@LaunchedEffect
             val order = opened.publication.readingOrder
@@ -1103,13 +1309,14 @@ class EpubActivity : BaseActivity() {
                 val total = pair.getOrNull(1)?.toIntOrNull() ?: continue
                 if (number !in 1..total || current != loc) continue
                 val href = loc.href.toString()
+                remaining = total - number
                 rememberCount(opened, href, total)
                 visual = if (order.all { it.url().toString() in counts }) {
                     val offset = order.take(idx).sumOf { counts.getValue(it.url().toString()) }
                     val sum = order.sumOf { counts.getValue(it.url().toString()) }
-                    "全书 ${offset + number}/$sum"
+                    "${getString(AppR.string.yj_whole)} ${offset + number}/$sum"
                 } else {
-                    "本节 $number/$total"
+                    "${sectionLabel()} $number/$total"
                 }
                 break
             }
@@ -1119,7 +1326,7 @@ class EpubActivity : BaseActivity() {
         conflict?.let { remote ->
             val percent = remote.locations.totalProgression?.let { " ${(it * 1000).roundToInt() / 10.0}%" }.orEmpty()
             Options {
-                GlassChip("保留本机") { current?.let { opened.progress.chooseLocal(it) } }
+                GlassChip(controlText(AppR.string.yj_local)) { current?.let { opened.progress.chooseLocal(it) } }
                 GlassChip("使用云端$percent") {
                     opened.progress.chooseRemote {
                         restoreJob?.cancel()
@@ -1146,21 +1353,46 @@ class EpubActivity : BaseActivity() {
             preview
         } else {
             listOfNotNull(
-                visual.takeIf { it.isNotBlank() }?.let { if (scroll) it.replace("本节", "本节屏数") else it },
-                "已下载".takeIf { opened.downloaded },
-                status,
-                "已计 $measured/${opened.publication.readingOrder.size} 节".takeIf {
+                visual.takeIf { it.isNotBlank() },
+
+                getString(AppR.string.yj_counted, measured, opened.publication.readingOrder.size).takeIf {
                     measured in 2 until opened.publication.readingOrder.size && !opened.progress.privateMode
                 },
             ).joinToString(" · ")
         }
         Text(
-            (if (preciseLocation) "" else "约 ") + "${(value * 1000).roundToInt() / 10.0}%  ·  $label",
+            (if (preciseLocation) "" else "≈ ") + "${(value * 1000).roundToInt() / 10.0}%  ·  $label",
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (target == null) {
+            Text(
+                listOfNotNull(
+                    controlText(AppR.string.yj_downloaded).takeIf {
+                        opened.downloaded
+                    },
+                    status,
+                ).joinToString(" · "),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            remaining?.let { left ->
+                val unit = getString(if (scroll) AppR.string.yj_screen else AppR.string.yj_page)
+                val pace = if (scroll) scrollPace else pagedPace
+                val basis = when {
+                    pace.median != null -> AppR.string.yj_session
+                    pace.previous?.let { it in 3300L..120000L } == true -> AppR.string.yj_history
+                    else -> AppR.string.yj_base
+                }
+                val time = if (left > 0) getString(AppR.string.yj_time, pace.minutes(left), getString(basis)) else null
+                Text(
+                    listOfNotNull(getString(AppR.string.yj_left, left, unit), time).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
         Slider(value = value, onValueChange = { target = it }, onValueChangeFinished = {
             val selected = target
             target = null
@@ -1189,45 +1421,70 @@ class EpubActivity : BaseActivity() {
             resourceKey(entries[it].url().toString()) ==
                 resourceKey(current?.href.toString())
         }
-        var active by remember(current) { mutableStateOf(matches.firstOrNull() ?: -1) }
-        LaunchedEffect(current) {
-            if (matches.size > 1) {
-                val anchors = org.json.JSONArray(matches.map { entries[it].url().toString().substringAfter('#', "") })
-                val script = """
-                    (()=>{let found=0; $anchors.forEach((a,i)=>{
-                      const e=document.getElementById(decodeURIComponent(a));if(!e)return;
-                      const r=e.getBoundingClientRect();
-                      if(r.left<=innerWidth*0.5 && r.top<=innerHeight*0.4)found=i;
-                    });return found})()
-                """.trimIndent()
-                val index = optional { navigator?.evaluateJavascript(script)?.toIntOrNull() }
-                active = matches.getOrNull(index ?: 0) ?: active
+        val active = matches.firstOrNull { entries[it].url().toString() == activeSection }
+            ?: matches.singleOrNull() ?: -1
+        val visited = remember(opened) { opened.progress.visited() }
+        val query = contentsQuery
+        val search = controlText(AppR.string.yj_search)
+        val clear = controlText(AppR.string.yj_clear)
+        Row(
+            Modifier.fillMaxWidth().heightIn(
+                min = 48.dp,
+            ).background(
+                MaterialTheme.colorScheme.surfaceVariant,
+                androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                query,
+                { contentsQuery = it },
+                Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = search },
+                singleLine = true,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                decorationBox = { field ->
+                    Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                search,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+            if (query.isNotEmpty()) {
+                androidx.compose.material3.IconButton(
+                    onClick = {
+                        contentsQuery = ""
+                    },
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription =
+                            clear
+                    },
+                ) { Text("×", fontSize = 18.sp) }
             }
         }
-        val query = contentsQuery
-        androidx.compose.material3.OutlinedTextField(
-            query,
-            { contentsQuery = it },
-            Modifier.fillMaxWidth(),
-            trailingIcon = {
-                if (query.isNotEmpty()) Text("清空", Modifier.clickable { contentsQuery = "" }.padding(6.dp))
-            },
-            singleLine = true,
-            placeholder = { Text("搜索章节") },
-        )
         val filtered = remember(query, entries) {
             entries.withIndex().filter { it.value.title.orEmpty().contains(query.trim(), true) }
         }
-        val state = rememberLazyListState((active - 2).coerceAtLeast(0))
-        LaunchedEffect(active, query) {
-            if (filtered.isEmpty()) return@LaunchedEffect
-            val target = filtered.indexOfFirst { it.index == active }.coerceAtLeast(0)
-            state.scrollToItem(target)
-            val layout = state.layoutInfo
-            val row = layout.visibleItemsInfo.firstOrNull { it.index == target } ?: return@LaunchedEffect
-            state.scrollToItem(target, -((layout.viewportSize.height - row.size) / 2).coerceAtLeast(0))
+        val browsing = rememberLazyListState((active - 2).coerceAtLeast(0))
+        val results = rememberLazyListState()
+        val state = if (query.isBlank()) browsing else results
+        LaunchedEffect(active) {
+            if (active >= 0 &&
+                browsing.layoutInfo.visibleItemsInfo.none { it.index == active }
+            ) {
+                browsing.scrollToItem((active - 2).coerceAtLeast(0))
+            }
         }
-        if (filtered.isEmpty()) Text("没有匹配章节")
+        LaunchedEffect(query) { if (query.isNotBlank()) results.scrollToItem(0) }
+        if (filtered.isEmpty()) Text(controlText(AppR.string.yj_no_match))
         LazyColumn(Modifier.fillMaxSize(), state = state) {
             itemsIndexed(filtered) { _, (index, link) ->
                 Text(
@@ -1253,17 +1510,22 @@ class EpubActivity : BaseActivity() {
                         clearAnchor()
                         strip?.reset()
                         val origin = current
-                        if (navigator?.go(link) == true) returnPoint = origin
+                        if (navigator?.go(link) == true) {
+                            returnPoint = origin
+                            requestedSection = link.url().toString()
+                            current?.href?.toString()?.let { path ->
+                                if (resourceKey(path) == resourceKey(link.url().toString())) refreshSection(path)
+                            }
+                        }
                         panel = 0
                     }.padding(vertical = 13.dp),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (index ==
-                        active
-                    ) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        index == active -> MaterialTheme.colorScheme.primary
+                        link.url().toString() in visited -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                        else -> MaterialTheme.colorScheme.onSurface
                     },
+                    fontWeight = if (index == active) androidx.compose.ui.text.font.FontWeight.Bold else null,
                 )
             }
         }
@@ -1271,19 +1533,92 @@ class EpubActivity : BaseActivity() {
 
     @Composable
     private fun Options(content: @Composable () -> Unit) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) { content() }
+        val position = rememberScrollState()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(position),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) { content() }
+            if (position.canScrollForward || position.canScrollBackward) {
+                val forward = position.canScrollForward
+                val hint = controlText(if (forward) AppR.string.yj_more else AppR.string.yj_first)
+                androidx.compose.material3.IconButton(
+                    modifier = Modifier.semantics {
+                        contentDescription = hint
+                    },
+                    onClick = {
+                        scope.launch {
+                            val next = position.value + position.viewportSize * 3 / 4
+                            position.animateScrollTo(if (forward) next.coerceAtMost(position.maxValue) else 0)
+                        }
+                    },
+                ) { Text(if (forward) "›" else "‹", fontSize = 20.sp) }
+            }
+        }
     }
 
     @Composable
     private fun LayoutControls() {
+        var colorPicker by remember { mutableStateOf(false) }
+        var saved by remember { mutableStateOf(settings.contains("my.size")) }
+        if (colorPicker) {
+            var bg by remember { mutableStateOf("%06X".format(colors[6] and 0xffffff)) }
+            var fg by remember { mutableStateOf("%06X".format(ink and 0xffffff)) }
+            val back = bg.toIntOrNull(16)?.or(0xff000000.toInt())
+            val front = fg.toIntOrNull(16)?.or(0xff000000.toInt())
+            val valid = bg.length == 6 && fg.length == 6 && back != null && front != null &&
+                androidx.core.graphics.ColorUtils.calculateContrast(front, back) >= 4.5
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { colorPicker = false },
+                title = { Text("自定义纸张") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(bg, {
+                            bg =
+                                it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
+                        }, label = { Text("背景色 · RRGGBB") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(fg, {
+                            fg =
+                                it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
+                        }, label = { Text("文字色 · RRGGBB") }, singleLine = true)
+                        if (valid) {
+                            Text(
+                                "月光落在翻开的书页上。",
+                                Modifier.fillMaxWidth().background(
+                                    androidx.compose.ui.graphics.Color(back!!),
+                                ).padding(12.dp),
+                                color = androidx.compose.ui.graphics.Color(front!!),
+                            )
+                        } else {
+                            Text("请填满六位，并提高文字与背景的对比度。")
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(enabled = valid, onClick = {
+                        colors[6] = back!!
+                        ink = front!!
+                        settings.edit().putInt("customPaper", colors[6]).putInt("customInk", ink).apply()
+                        paper = 6
+                        original = false
+                        colorPicker = false
+                        reflow()
+                    }) { Text("应用") }
+                },
+                dismissButton = { GlassChip(controlText(AppR.string.yj_cancel)) { colorPicker = false } },
+            )
+        }
         Column(
             Modifier.heightIn(max = 245.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Options {
+                GlassChip("中央菜单 $menuWidth%") {
+                    menuWidth = if (menuWidth >= 60) 20 else menuWidth + 10
+                    settings.edit().putInt("menuWidth", menuWidth).apply()
+                }
+                GlassChip(controlText(AppR.string.yj_custom), selected = paper == 6) { colorPicker = true }
                 listOf("白纸", "柔黄", "夜间", "暖白", "浅竹", "暮灰").forEachIndexed { index, label ->
                     GlassChip(label, selected = paper == index) {
                         paper = index
@@ -1292,6 +1627,36 @@ class EpubActivity : BaseActivity() {
                 }
             }
             Options {
+                GlassChip(if (saved) "更新方案" else "保存方案") {
+                    settings.edit().putFloat("my.size", size).putFloat("my.margin", margin)
+                        .putFloat("my.spacing", spacing).putFloat("my.paragraph", paragraph)
+                        .putInt("my.indent", indent).putInt("my.font", font).putBoolean("my.bold", bold)
+                        .putFloat(
+                            "my.vertical",
+                            vertical,
+                        ).putBoolean("my.justify", justify).putBoolean("my.original", original).apply()
+                    saved = true
+                    android.widget.Toast.makeText(
+                        this@EpubActivity,
+                        "排版方案已保存",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                if (saved) {
+                    GlassChip(controlText(AppR.string.yj_mine)) {
+                        size = settings.getFloat("my.size", size)
+                        margin = settings.getFloat("my.margin", margin)
+                        spacing = settings.getFloat("my.spacing", spacing)
+                        paragraph = settings.getFloat("my.paragraph", paragraph)
+                        indent = settings.getInt("my.indent", indent)
+                        font = settings.getInt("my.font", font)
+                        bold = settings.getBoolean("my.bold", bold)
+                        vertical = settings.getFloat("my.vertical", vertical)
+                        justify = settings.getBoolean("my.justify", justify)
+                        original = settings.getBoolean("my.original", original)
+                        reflow()
+                    }
+                }
                 listOf("紧凑", "舒展", "大字").forEachIndexed { index, label ->
                     GlassChip(label) {
                         original = false
@@ -1302,11 +1667,11 @@ class EpubActivity : BaseActivity() {
                         reflow()
                     }
                 }
-                GlassChip("原书排版", selected = original) {
+                GlassChip(controlText(AppR.string.yj_original), selected = original) {
                     original = !original
                     reflow()
                 }
-                GlassChip("恢复默认") {
+                GlassChip(controlText(AppR.string.yj_reset)) {
                     original = false
                     font = 0
                     bold = false
@@ -1322,11 +1687,11 @@ class EpubActivity : BaseActivity() {
             }
             if (!original) {
                 Options {
-                    GlassChip("两端对齐", selected = justify) {
+                    GlassChip(controlText(AppR.string.yj_justify), selected = justify) {
                         justify = !justify
                         reflow()
                     }
-                    GlassChip("加粗", selected = bold) {
+                    GlassChip(controlText(AppR.string.yj_bold), selected = bold) {
                         bold = !bold
                         reflow()
                     }
@@ -1368,7 +1733,7 @@ class EpubActivity : BaseActivity() {
                             }
                         }
                     }
-                    GlassChip("导入字体") { picker.launch(arrayOf("*/*")) }
+                    GlassChip(controlText(AppR.string.yj_font)) { picker.launch(arrayOf("*/*")) }
                 }
             }
             Adjustment("左右边距", margin, 0.5f..2f) { margin = it }

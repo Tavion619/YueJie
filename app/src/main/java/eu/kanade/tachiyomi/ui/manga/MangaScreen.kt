@@ -87,6 +87,7 @@ class MangaScreen(
             return
         }
 
+        val launchGate = eu.kanade.tachiyomi.ui.reader.rememberReaderLaunchGate()
         val successState = state as MangaViewModel.State.Success
         val isHttpSource = remember { successState.source is HttpSource }
 
@@ -110,7 +111,7 @@ class MangaScreen(
             chapterSwipeStartAction = viewModel.chapterSwipeStartAction,
             chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
             navigateUp = navigator::pop,
-            onChapterClicked = { openChapter(context, it) },
+            onChapterClicked = { chapter -> launchGate.launch { openChapter(context, chapter) } },
             onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
             downloadProgressProvider = viewModel::getDownloadProgress,
             onAddToLibraryClicked = {
@@ -139,7 +140,9 @@ class MangaScreen(
             onTagSearch = { scope.launch { performGenreSearch(navigator, it, viewModel.source!!) } },
             onFilterButtonClicked = viewModel::showSettingsDialog,
             onRefresh = viewModel::fetchAllFromSource,
-            onContinueReading = { continueReading(context, it) },
+            onContinueReading = { chapter ->
+                if (chapter != null) launchGate.launch { openChapter(context, chapter) }
+            },
             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
             onCoverClicked = viewModel::showCoverDialog,
             onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
@@ -286,10 +289,6 @@ class MangaScreen(
                 onConfirm = viewModel::setExcludedScanlators,
             )
         }
-    }
-
-    private fun continueReading(context: Context, unreadChapter: Chapter?) {
-        if (unreadChapter != null) openChapter(context, unreadChapter)
     }
 
     private fun openChapter(context: Context, chapter: Chapter) {

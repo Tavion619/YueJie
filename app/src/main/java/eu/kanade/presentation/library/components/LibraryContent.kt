@@ -45,6 +45,8 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    mediaKey: String = "",
+    showBars: Boolean = false,
     mediaBar: @Composable () -> Unit = {},
 ) {
     Column(
@@ -91,31 +93,38 @@ fun LibraryContent(
                 }
             },
         ) {
-            LibraryPager(
-                state = pagerState,
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-                hasActiveFilters = hasActiveFilters,
-                selection = selection,
-                searchQuery = searchQuery,
-                onGlobalSearchClicked = onGlobalSearchClicked,
-                getCategoryForPage = { page -> categories[page] },
-                getDisplayMode = getDisplayMode,
-                getColumnsForOrientation = getColumnsForOrientation,
-                getItemsForCategory = getItemsForCategory,
-                onClickManga = { category, manga ->
-                    if (selection.isNotEmpty()) {
-                        onToggleSelection(category, manga)
-                    } else {
-                        onClickManga(manga.manga.id)
-                    }
-                },
-                onLongClickManga = onToggleRangeSelection,
-                onClickContinueReading = onContinueReadingClicked,
-            )
+            val shelfStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            androidx.compose.runtime.CompositionLocalProvider(LocalShelfBars provides showBars) {
+                shelfStates.SaveableStateProvider(mediaKey) {
+                    LibraryPager(
+                        state = pagerState,
+                        mediaKey = mediaKey,
+                        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                        hasActiveFilters = hasActiveFilters,
+                        selection = selection,
+                        searchQuery = searchQuery,
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                        getCategoryForPage = { page -> categories[page] },
+                        getDisplayMode = getDisplayMode,
+                        getColumnsForOrientation = getColumnsForOrientation,
+                        getItemsForCategory = getItemsForCategory,
+                        onClickManga = { category, manga ->
+                            if (selection.isNotEmpty()) {
+                                onToggleSelection(category, manga)
+                            } else {
+                                onClickManga(manga.manga.id)
+                            }
+                        },
+                        onLongClickManga = onToggleRangeSelection,
+                        onClickContinueReading = onContinueReadingClicked,
+                    )
+                }
+            }
         }
-
         LaunchedEffect(pagerState.currentPage) {
             onChangeCurrentPage(pagerState.currentPage)
         }
     }
 }
+
+internal val LocalShelfBars = androidx.compose.runtime.compositionLocalOf { false }

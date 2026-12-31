@@ -246,6 +246,15 @@ internal class ChapterStrip(private val root: View) {
 
     fun pauseMotion() = stop()
 
+    fun visibleScreen(): Double? {
+        if (offset != 0 || landing != null) return null
+        val p = find(root, ViewPager::class.java) as? ViewPager ?: return null
+        val row = rowAt(p, p.scrollX) ?: return null
+        val web = find(row, WebView::class.java) as? WebView ?: return null
+        if (web.height <= 0 || web.isInLayout) return null
+        return web.scrollY.toDouble() / web.height
+    }
+
     fun seam(): Pair<Int, Float>? {
         val p = pager ?: return null
         val row = active ?: return null

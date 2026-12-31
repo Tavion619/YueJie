@@ -10,6 +10,27 @@ import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
 
 class GetApplicationReleaseTest {
+    @Test
+    fun betaOrder() {
+        newerRelease("v1.1.0-beta02", "1.1.0-beta01") shouldBe true
+        newerRelease("v1.1.0-beta01", "1.1.0-beta02") shouldBe false
+        newerRelease("v1.1.0-beta10", "1.1.0-beta09") shouldBe true
+        newerRelease("v1.1.0-beta02", "1.1.0-beta02") shouldBe false
+    }
+
+    @Test
+    fun stableOrder() {
+        newerRelease("v1.9.9", "2.0.0") shouldBe false
+        newerRelease("v1.1.0", "1.1.0-beta02") shouldBe true
+        newerRelease("v1.1.0-beta03", "1.1.0") shouldBe false
+    }
+
+    @Test
+    fun rejectUnknownTags() {
+        listOf("", "v1.0", "2.0.0-beta", "2.0.0-beta999999999999", "r123").forEach {
+            newerRelease(it, "1.0.0") shouldBe false
+        }
+    }
 
     private lateinit var getApplicationRelease: GetApplicationRelease
     private lateinit var releaseService: ReleaseService

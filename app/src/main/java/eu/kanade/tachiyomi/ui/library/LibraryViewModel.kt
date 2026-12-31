@@ -108,14 +108,49 @@ class LibraryViewModel(
     private val subscriberGate = SubscriberGate()
 
     private val searchQuery = MutableStateFlow<String?>(null)
-    private val mediaChoice = MutableStateFlow<String?>(null)
-
-    fun selectMedia(id: String?) {
-        if (selection.value.isEmpty()) mediaChoice.value = id
+    private val mediaChoice = MutableStateFlow(mediaStore.lastMedia.get())
+    private val modeRevision = MutableStateFlow(0)
+    val syncFailed = MutableStateFlow(false)
+    val syncMessage = MutableStateFlow("")
+    private var syncing: kotlinx.coroutines.Job? = null
+    fun selectMedia(id: String) {
+        if (selection.value.isNotEmpty()) return
+        mediaStore.lastMedia.set(id)
+        mediaChoice.value = id
     }
-
-    fun refreshMedia() {
-        viewModelScope.launch { shelfSync.sync() }
+    fun shelfMode(id: String, mode: Int) {
+        val pref = mediaStore.shelfMode(id)
+        pref.set(ShelfChoice.from(pref.get()).toggle(mode).code)
+        modeRevision.value++
+    }
+    fun toggleBars() {
+        mediaStore.progressBars.set(!mediaStore.progressBars.get())
+        modeRevision.value++
+    }
+    fun refreshMedia(retry: Boolean = false) {
+        if (syncing?.isActive == true) return
+        syncing = viewModelScope.launch {
+            val warnings = mutableListOf<String>()
+            try {
+                syncMessage.value = "正在同步书架"
+                syncFailed.value = false
+                val count = shelfSync.sync(force = retry, onWarning = { warnings.add(it) }) { syncMessage.value = it }
+                syncFailed.value = warnings.isNotEmpty()
+                syncMessage.value = if (warnings.isEmpty()) {
+                    "同步完成 · $count 部作品"
+                } else {
+                    warnings.groupingBy { it }.eachCount().entries.joinToString("；") { "${it.key} ×${it.value}" }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                syncFailed.value = true
+                syncMessage.value = "同步失败，请检查网络和服务器配置"
+            }
+            if (syncFailed.value) return@launch
+            kotlinx.coroutines.delay(3500)
+            syncMessage.value = ""
+        }
     }
 
     private val selection = MutableStateFlow(emptySet</* Manga */ Long>())
@@ -162,7 +197,7 @@ class LibraryViewModel(
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
         getCategories.subscribe(),
-        combine(getFavoritesFlow(), mediaStore.media, mediaChoice, ::Triple),
+        combine(getFavoritesFlow(), mediaStore.media, combine(mediaChoice, modeRevision) { id, _ -> id }, ::Triple),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
     ) { searchQuery, categories, (favorites, indexes, choice), (tracksMap, trackingFilters), itemPreferences ->
@@ -172,13 +207,24 @@ class LibraryViewModel(
         }
         val names = indexes.values.flatMap { it.names.entries }.associate { it.toPair() }
         val totals = favorites.groupingBy { membership(it) }.eachCount()
-        val tabs = names.entries.sortedBy { it.value }.map { (id, name) ->
-            MediaTab(id, name, totals[id] ?: 0)
+        val duplicateNames = names.entries.groupBy({ it.value }, { it.key }).mapValues { it.value.sorted() }
+        val tabs = names.entries.sortedWith(compareBy({ it.value }, { it.key })).map { (id, name) ->
+            val ids = duplicateNames.getValue(name)
+            val label = if (ids.size == 1) name else "$name · ${ids.indexOf(id) + 1}"
+            MediaTab(id, label, totals[id] ?: 0)
         }
         val selected = choice?.takeIf { it in names } ?: tabs.firstOrNull()?.id
+        val mode = ShelfChoice.from(selected?.let { mediaStore.shelfMode(it).get() } ?: 0)
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .let { items -> if (selected == null) items else items.filter { membership(it) == selected } }
+            .filter { item ->
+                when (mode.filter) {
+                    3 -> item.libraryManga.unreadCount > 0L
+                    4 -> item.libraryManga.unreadCount == 0L && item.libraryManga.totalChapters > 0
+                    else -> true
+                }
+            }
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
@@ -195,6 +241,8 @@ class LibraryViewModel(
             categories = categories,
             mediaTabs = tabs,
             selectedMedia = selected,
+            shelfMode = mode.code,
+            showBars = mediaStore.progressBars.get(),
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
@@ -206,7 +254,14 @@ class LibraryViewModel(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
-                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
+                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds)
+                    .mapValues { (_, ids) ->
+                        when (ShelfChoice.from(data.shelfMode).sort) {
+                            1 -> ids.sortedByDescending { data.favoritesById[it]?.libraryManga?.lastRead }
+                            2 -> ids.sortedByDescending { data.favoritesById[it]?.libraryManga?.manga?.lastUpdate }
+                            else -> ids
+                        }
+                    },
             )
         }
         .flowOn(Dispatchers.Default)
@@ -813,6 +868,8 @@ class LibraryViewModel(
     data class LibraryData(
         val mediaTabs: List<MediaTab> = emptyList(),
         val selectedMedia: String? = null,
+        val shelfMode: Int = 0,
+        val showBars: Boolean = false,
         val isInitialized: Boolean = false,
         val showSystemCategory: Boolean = false,
         val categories: List<Category> = emptyList(),

@@ -36,6 +36,16 @@ internal fun Publication.contentsLinks(): List<Link> {
 internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
     if (!isKomgaEpub(chapter.url)) return
     val context = LocalContext.current
+    var location by remember(chapter.id) { mutableStateOf<BookProgress?>(null) }
+    var activeHref by remember(chapter.id) { mutableStateOf<String?>(null) }
+    var visited by remember(chapter.id) { mutableStateOf(emptySet<String>()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(location) {
+        visited = location?.visited().orEmpty()
+        val resource = location?.local()?.href?.toString()
+        activeHref = location?.lastSection()?.takeIf { resource != null && resourceKey(it) == resourceKey(resource) }
+            ?: resource
+        onPauseOrDispose { }
+    }
     var expanded by remember(chapter.id) { mutableStateOf(single) }
     var entries by remember(chapter.id) { mutableStateOf<List<Pair<String, String>>?>(null) }
     var limit by remember(chapter.id) { mutableStateOf(30) }
@@ -46,6 +56,7 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
             withContext(Dispatchers.IO) {
                 val opened = context.appGraph.epubLibrary.open(mangaId, chapter.id) {}
                 try {
+                    withContext(Dispatchers.Main.immediate) { location = opened.progress }
                     opened.publication.contentsLinks().mapIndexed { index, link ->
                         (link.title ?: "第 ${index + 1} 节") to link.url().toString()
                     }
@@ -72,9 +83,24 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
                 color = MaterialTheme.colorScheme.primary,
             )
             if (expanded && list != null) {
-                list.take(limit).forEach { (name, href) ->
+                val active =
+                    activeHref?.let { path ->
+                        val exact = list.indexOfFirst { it.second == path }
+                        if (exact >= 0) {
+                            exact
+                        } else {
+                            list.indices.singleOrNull {
+                                resourceKey(list[it].second) == resourceKey(path)
+                            }
+                        }
+                    } ?: -1
+                list.take(limit).forEachIndexed { index, (name, href) ->
                     Text(
-                        name,
+                        when {
+                            index == active -> "正在读 · $name"
+                            href in visited -> "读过 · $name"
+                            else -> name
+                        },
                         Modifier.fillMaxWidth().clickable {
                             context.startActivity(
                                 Intent(context, EpubActivity::class.java)
@@ -83,7 +109,11 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
                                     .putExtra("tocHref", href),
                             )
                         }.padding(horizontal = 16.dp, vertical = 14.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = when {
+                            index == active -> MaterialTheme.colorScheme.primary
+                            href in visited -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
                     )
                 }
                 if (list.size > limit) {

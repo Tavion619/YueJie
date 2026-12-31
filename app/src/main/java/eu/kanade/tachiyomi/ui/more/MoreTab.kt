@@ -63,6 +63,7 @@ data object MoreTab : Tab {
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
             onClickStats = { navigator.push(StatsScreen()) },
             onClickSettings = { navigator.push(SettingsScreen()) },
+            onClickAbout = { navigator.push(eu.kanade.presentation.more.settings.screen.about.AboutScreen) },
         )
     }
 }

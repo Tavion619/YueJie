@@ -276,6 +276,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped(this)
+        eu.kanade.presentation.manga.components.releaseBackdropCache()
     }
 
     override fun getPackageName(): String {

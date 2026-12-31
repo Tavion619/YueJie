@@ -32,6 +32,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import eu.kanade.tachiyomi.R as AppR
 
 @Composable
 internal fun ImportShelf() {
@@ -42,16 +43,19 @@ internal fun ImportShelf() {
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var list by remember { mutableStateOf(prefs.all) }
-    fun open(id: String) = context.startActivity(Intent(context, EpubActivity::class.java).putExtra("localBook", id))
+    val launchGate = eu.kanade.tachiyomi.ui.reader.rememberReaderLaunchGate()
+    fun open(id: String) = launchGate.launch {
+        context.startActivity(Intent(context, EpubActivity::class.java).putExtra("localBook", id))
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 busy = true
-                status = "正在导入…"
+                status = context.getString(AppR.string.yj_importshelf0)
                 val id = withContext(Dispatchers.IO) { optional { importBook(context, uri) } }
                 busy = false
                 list = prefs.all
-                status = if (id == null) "无法导入，请检查文件格式及大小" else ""
+                status = if (id == null) context.getString(AppR.string.yj_importshelf1) else ""
                 if (id != null) open(id)
             }
         }
@@ -59,12 +63,14 @@ internal fun ImportShelf() {
     GlassSurface(Modifier.fillMaxWidth(), fill = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassChip("本地书库 · ${list.size}", selected = expanded) { expanded = !expanded }
-                GlassChip("导入电子书") { if (!busy) picker.launch(arrayOf("*/*")) }
+                GlassChip(context.getString(AppR.string.yj_shelf, list.size), selected = expanded) {
+                    expanded = !expanded
+                }
+                GlassChip(context.getString(AppR.string.yj_importshelf2)) { if (!busy) picker.launch(arrayOf("*/*")) }
             }
             Text(
                 status.ifBlank {
-                    "EPUB 250 MB 以内 · TXT、Markdown 12 MB 以内"
+                    context.getString(AppR.string.yj_importshelf3)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -86,7 +92,7 @@ internal fun ImportShelf() {
                     },
                     Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("搜索本地书名 · 最近阅读优先") },
+                    placeholder = { Text(context.getString(AppR.string.yj_importshelf4)) },
                 )
                 val matches = remember(list, dates, query) {
                     list.entries.filter { it.value.toString().contains(query.trim(), true) }
@@ -96,11 +102,21 @@ internal fun ImportShelf() {
                             }.thenBy { it.value.toString() },
                         )
                 }
-                if (matches.isEmpty()) Text(if (list.isEmpty()) "还没有导入电子书" else "没有匹配的书籍")
+                if (matches.isEmpty()) {
+                    Text(
+                        if (list.isEmpty()) {
+                            context.getString(
+                                AppR.string.yj_importshelf5,
+                            )
+                        } else {
+                            context.getString(AppR.string.yj_importshelf6)
+                        },
+                    )
+                }
                 matches.forEach { entry ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) { GlassChip(entry.value.toString()) { open(entry.key) } }
-                        GlassChip("管理") {
+                        GlassChip(context.getString(AppR.string.yj_importshelf7)) {
                             selected = entry.key
                             name = entry.value.toString()
                             removing = false
@@ -110,22 +126,42 @@ internal fun ImportShelf() {
                 selected?.let { id ->
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { selected = null },
-                        title = { Text(if (removing) "从本地书库移除？" else "管理本地书籍") },
+                        title = {
+                            Text(
+                                if (removing) {
+                                    context.getString(
+                                        AppR.string.yj_importshelf8,
+                                    )
+                                } else {
+                                    context.getString(AppR.string.yj_importshelf9)
+                                },
+                            )
+                        },
                         text = {
                             if (removing) {
-                                Text("移除《${list[id]}》的应用内副本，保留原文件、进度和笔记。重新导入同一文件可恢复记录。")
+                                Text(context.getString(AppR.string.yj_remove, list[id]?.toString().orEmpty()))
                             } else {
                                 Column {
                                     androidx.compose.material3.OutlinedTextField(name, {
                                         name = it.take(160)
                                     }, singleLine = true)
-                                    GlassChip("移除书籍") { removing = true }
+                                    GlassChip(context.getString(AppR.string.yj_importshelf10)) { removing = true }
                                 }
                             }
                         },
-                        dismissButton = { GlassChip("取消") { selected = null } },
+                        dismissButton = {
+                            GlassChip(context.getString(AppR.string.yj_importshelf11)) { selected = null }
+                        },
                         confirmButton = {
-                            GlassChip(if (removing) "确认移除" else "保存书名") {
+                            GlassChip(
+                                if (removing) {
+                                    context.getString(
+                                        AppR.string.yj_importshelf12,
+                                    )
+                                } else {
+                                    context.getString(AppR.string.yj_importshelf13)
+                                },
+                            ) {
                                 if (removing && !busy && id.matches(Regex("[a-f0-9]{64}"))) {
                                     selected = null
                                     busy = true
@@ -139,7 +175,14 @@ internal fun ImportShelf() {
                                             recent.edit().remove(id).apply()
                                             list = prefs.all
                                         }
-                                        status = if (ok) "已移除应用内副本" else "移除失败，请重试"
+                                        status =
+                                            if (ok) {
+                                                context.getString(
+                                                    AppR.string.yj_importshelf14,
+                                                )
+                                            } else {
+                                                context.getString(AppR.string.yj_importshelf15)
+                                            }
                                         busy = false
                                     }
                                 } else if (!removing && name.isNotBlank()) {

@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
+import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.migration.Migrator
 import mihon.domain.database.repository.DatabaseRepository
@@ -142,6 +143,31 @@ class MainActivity : BaseActivity() {
         // Uncaught on purpose: a failed database migration otherwise leaves the migrating screen up for good,
         // while the crash screen tells what went wrong and lets the logs be shared
         lifecycleScope.launch { databaseRepository.awaitOpen() }
+        if (savedInstanceState == null && eu.kanade.tachiyomi.util.system.updaterEnabled) {
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(5000)
+                val checks = getSharedPreferences("yj-update", MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                if (!checks.getBoolean("auto", false) || now - checks.getLong("last", 0) in 0L until 86400000L) {
+                    return@launch
+                }
+                try {
+                    val result = appGraph.updateChecker.checkForUpdate()
+                    checks.edit().putLong("last", now).apply()
+                    if (result is tachiyomi.domain.release.interactor.GetApplicationRelease.Result.NewUpdate) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "阅界 ${result.release.version} 可用，请在关于页面检查更新",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Optional checks never block the bookshelf.
+                }
+            }
+        }
 
         // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079
         if (!isTaskRoot) {

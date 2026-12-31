@@ -33,6 +33,13 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 
+internal fun expectedApkHash(manifest: String, name: String): String {
+    val entry = manifest.lineSequence().single { it.endsWith("  $name") }
+    val hash = entry.removeSuffix("  $name")
+    require(hash.matches(Regex("[0-9a-fA-F]{64}")))
+    return hash.lowercase()
+}
+
 @AssistedInject
 class NewUpdateScreenModel(
     @Assisted changelogInfo: String,
@@ -52,8 +59,25 @@ class NewUpdateScreenModel(
         fun create(changelogInfo: String, downloadLink: String): NewUpdateScreenModel
     }
 
-    private val apkFile: File
-        get() = File(context.externalCacheDir, "update.apk")
+    private val apkFile = File(context.cacheDir, "update-${java.util.UUID.randomUUID()}.apk")
+
+    @Suppress("DEPRECATION")
+    private fun verifyPackage() {
+        val pm = context.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNATURES
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val candidate = checkNotNull(pm.getPackageArchiveInfo(apkFile.path, flags))
+        check(candidate.packageName == context.packageName)
+        val version = downloadLink.substringAfterLast('/').removePrefix("YueJie-")
+            .substringBefore("-fast-").substringBefore("-release-")
+        check(candidate.versionName == version)
+        check(
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(candidate) >
+                androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installed),
+        )
+        val signatures = checkNotNull(candidate.signatures).toSet()
+        check(signatures.isNotEmpty() && signatures == installed.signatures?.toSet())
+    }
 
     private var downloadJob: Job? = null
 
@@ -66,6 +90,7 @@ class NewUpdateScreenModel(
                 withContext(Dispatchers.IO) { downloadApk() }
                 state.update { it.copy(downloadProgress = 100, stage = Stage.Downloaded) }
             } catch (e: CancellationException) {
+                apkFile.delete()
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
@@ -84,7 +109,8 @@ class NewUpdateScreenModel(
             var lastTick = 0L
 
             override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
-                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt()
+                if (contentLength <= 0) return
+                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt().coerceIn(0, 99)
                 val currentTime = System.currentTimeMillis()
                 if (progress > savedProgress && currentTime - 200 > lastTick) {
                     savedProgress = progress
@@ -95,7 +121,23 @@ class NewUpdateScreenModel(
         }
 
         val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
-        response.body.source().saveTo(apkFile)
+        response.use { it.body.source().saveTo(apkFile) }
+        val sums = downloadLink.substringBeforeLast('/') + "/SHA256SUMS"
+        val name = downloadLink.substringAfterLast('/')
+        val expected = network.client.newCall(GET(sums)).awaitSuccess().use { result ->
+            expectedApkHash(result.body.string(), name)
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        apkFile.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        check(digest.digest().joinToString("") { "%02x".format(it) } == expected)
+        verifyPackage()
     }
 
     fun skipUpdate(versionName: String) {
@@ -104,11 +146,18 @@ class NewUpdateScreenModel(
     }
 
     fun installUpdate() {
+        if (state.value.stage != Stage.Downloaded || !apkFile.isFile) return
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkFile.getUriCompat(context), ExtensionInstaller.APK_MIME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
         }
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            state.update { it.copy(stage = Stage.Failed) }
+        } catch (_: SecurityException) {
+            state.update { it.copy(stage = Stage.Failed) }
+        }
     }
 
     @Immutable

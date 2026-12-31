@@ -52,6 +52,7 @@ import eu.kanade.presentation.glass.GlassDepth
 import eu.kanade.presentation.glass.GlassTokens
 import eu.kanade.presentation.glass.softGlassGlow
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.travelCover
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -79,7 +80,7 @@ private val ContinueReadingButtonGridPadding = 6.dp
 private val ContinueReadingButtonListSpacing = 8.dp
 
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
-private val GridPressSpring = spring<Float>(stiffness = 680f, dampingRatio = 0.42f)
+private val GridPressSpring = spring<Float>(stiffness = 620f, dampingRatio = 0.72f)
 
 /**
  * Layout of library grid item: rounded cover with unread badge, title and subtitle underneath.
@@ -90,6 +91,8 @@ fun MangaCompactGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     subtitle: String? = null,
+    author: String? = null,
+    readingProgress: Float? = null,
     isSelected: Boolean = false,
     title: String? = null,
     onClickContinueReading: (() -> Unit)? = null,
@@ -116,6 +119,7 @@ fun MangaCompactGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .travelCover(coverData.mangaId)
                             .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                         data = coverData,
                         shape = coverShape,
@@ -124,6 +128,14 @@ fun MangaCompactGridItem(
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
                 content = {
+                    readingProgress?.let { fraction ->
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { fraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.align(
+                                Alignment.BottomCenter,
+                            ).fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                     if (onClickContinueReading != null) {
                         ContinueReadingButton(
                             size = ContinueReadingButtonSizeSmall,
@@ -144,6 +156,18 @@ fun MangaCompactGridItem(
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
+                    minLines = if (author != null) 2 else 1,
+                    maxLines = if (author != null) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (author != null) {
+                Text(
+                    author,
+                    Modifier.padding(horizontal = 4.dp),
+                    color = tokens.ink2,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -152,7 +176,7 @@ fun MangaCompactGridItem(
                 Text(
                     text = subtitle,
                     modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp, bottom = 2.dp),
-                    color = tokens.ink3,
+                    color = tokens.ink2,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     maxLines = 1,

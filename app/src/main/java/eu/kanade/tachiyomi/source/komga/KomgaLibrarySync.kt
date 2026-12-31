@@ -49,7 +49,11 @@ class KomgaLibrarySync(
      * @param force re-check series that were previously found unreadable (used by the manual
      * "sync shelf" action, e.g. after the user replaced an EPUB on the server with a readable book).
      */
-    suspend fun sync(force: Boolean = false): Int = mutex.withLock {
+    suspend fun sync(
+        force: Boolean = false,
+        onWarning: ((String) -> Unit)? = null,
+        report: (String) -> Unit = {},
+    ): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
             var imported = 0
             val servers = store.getServers()
@@ -60,12 +64,15 @@ class KomgaLibrarySync(
                 var page = 1
                 try {
                     while (true) {
+                        report("读取书架 · 第 $page 页")
                         val result = source.shelfPage(page, memberships)
                         remoteSeries.addAll(result.mangas)
                         if (!result.hasNextPage) break
                         page++
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    (onWarning ?: report)("书架读取失败，请检查网络和账号权限")
                     // A failed listing must never wipe the shelf.
                     logcat(LogPriority.WARN, e) { "Failed to fetch Komga library for ${server.displayName}" }
                     return@forEach
@@ -77,6 +84,7 @@ class KomgaLibrarySync(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    (onWarning ?: report)("媒体库读取失败，保留原有分类")
                     logcat(LogPriority.WARN) { "Komga media libraries unavailable" }
                     store.saveMedia(server, null, memberships)
                 }
@@ -108,6 +116,7 @@ class KomgaLibrarySync(
                 // Phase 2: fill in details and chapters for series that have none yet.
                 locals.forEachIndexed { index, local ->
                     try {
+                        report("同步作品 ${index + 1}/${locals.size}")
                         val existing = getChaptersByMangaId.await(local.id)
                         if (!force && existing.isNotEmpty()) return@forEachIndexed
                         val update = source.getMangaUpdate(
@@ -119,7 +128,9 @@ class KomgaLibrarySync(
                         // Do not let an empty or incomplete server listing remove existing manga downloads.
                         if (existing.isNotEmpty()) {
                             val urls = update.chapters.map { it.url }.toSet()
-                            if (existing.all { it.url in urls } && update.chapters.any { isKomgaEpub(it.url) }) {
+                            if (!existing.all { it.url in urls }) {
+                                (onWarning ?: report)("章节列表不完整，同步失败，保留本地记录")
+                            } else if (urls.size > existing.size || update.chapters.any { isKomgaEpub(it.url) }) {
                                 syncChaptersWithSource.await(update.chapters, local, source)
                             }
                             return@forEachIndexed
@@ -137,6 +148,8 @@ class KomgaLibrarySync(
                         updateManga.awaitUpdateFavorite(refreshed.id, true)
                         syncChaptersWithSource.await(update.chapters, refreshed, source)
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        (onWarning ?: report)("部分章节获取失败，请重试")
                         logcat(LogPriority.WARN, e) { "Failed to load chapters for ${local.title}" }
                     }
                 }

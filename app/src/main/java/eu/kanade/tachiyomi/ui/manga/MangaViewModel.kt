@@ -779,6 +779,14 @@ class MangaViewModel(
                     read = read,
                     chapters = chapters.toTypedArray(),
                 )
+                if (!read) {
+                    val editor = context.getSharedPreferences("webtoon-viewport", 0).edit()
+                    chapters.forEach { chapter ->
+                        val key = "${chapter.mangaId}:${chapter.id}"
+                        editor.remove(key).remove("$key.top").remove("$key.width").remove("$key.height")
+                    }
+                    editor.apply()
+                }
             }.join()
 
             if (!read || successState?.hasLoggedInTrackers == false || autoTrackState == AutoTrackState.NEVER) {

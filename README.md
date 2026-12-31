@@ -6,9 +6,9 @@
 
 YueJie is an independent, unofficial Android fork of Mihon v0.21.3 for readers who host their own Komga libraries.
 
-## 1.1.0-beta01 公开测试版
+## 1.1.0-beta03 公开测试版
 
-[版本说明和下载](https://github.com/Tavion619/YueJie/releases/tag/v1.1.0-beta01) · [下载 ARM64 APK](https://github.com/Tavion619/YueJie/releases/download/v1.1.0-beta01/YueJie-1.1.0-beta01-fast-arm64-v8a.apk)
+[版本说明和下载](https://github.com/Tavion619/YueJie/releases/tag/v1.1.0-beta03) · [下载 ARM64 APK](https://github.com/Tavion619/YueJie/releases/download/v1.1.0-beta03/YueJie-1.1.0-beta03-fast-arm64-v8a.apk)
 
 本次仅提供 Android 8.0 及以上的 ARM64 Fast 测试签名包（`io.github.tavion619.yuejie.dev`），不覆盖正式包，也不会自动迁移数据。更新测试包前请备份，遇到签名冲突请勿直接卸载。
 
@@ -52,7 +52,7 @@ cd YueJie
 ./gradlew :app:assembleFast
 ```
 
-在 `app/build/outputs/apk/fast/` 中选择测试包。Fast 使用调试签名和 `.dev` 包名，不是正式发行版。项目默认关闭上游遥测及更新检查。测试、签名与发布流程见[贡献指南](CONTRIBUTING.md)。
+在 `app/build/outputs/apk/fast/` 中选择测试包。Fast 使用调试签名和 `.dev` 包名，不是正式发行版。上游遥测已关闭。可在关于页手动检查阅界更新，启动时自动检查默认关闭。测试、签名与发布流程见[贡献指南](CONTRIBUTING.md)。
 
 ## 来源与许可
 

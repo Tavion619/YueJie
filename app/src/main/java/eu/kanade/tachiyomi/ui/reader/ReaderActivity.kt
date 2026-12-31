@@ -25,14 +25,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.graphics.Insets
@@ -277,7 +281,19 @@ class ReaderActivity : BaseActivity() {
 
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
         val state by viewModel.state.collectAsState()
-        val showPageNumber by readerPreferences.showPageNumber.collectAsState()
+        val globalNumber by readerPreferences.showPageNumber.collectAsState()
+        val globalFade by readerPreferences.fadePageNumber.collectAsState()
+        val overrides = remember { getSharedPreferences("comic-display", MODE_PRIVATE) }
+        val bookKey = state.manga?.let { "${it.source}:${it.id}" }
+        val mode = remember(bookKey) {
+            val savedMode = bookKey?.let { overrides.getInt(it, 0) } ?: 0
+            androidx.compose.runtime.mutableIntStateOf(savedMode.takeIf { it in 0..3 } ?: 0)
+        }
+        val showPageNumber = when (mode.intValue) {
+            0 -> globalNumber
+            3 -> false
+            else -> true
+        }
         val settingsviewModel = remember {
             ReaderSettingsViewModel(
                 readerState = viewModel.state,
@@ -288,18 +304,18 @@ class ReaderActivity : BaseActivity() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            val fade by readerPreferences.fadePageNumber.collectAsState()
+            val fade = if (mode.intValue == 0) globalFade else mode.intValue == 2
             val visible = remember { androidx.compose.runtime.mutableStateOf(true) }
             androidx.compose.runtime.LaunchedEffect(state.currentPage, state.menuVisible, fade, showPageNumber) {
                 visible.value = true
                 if (fade && showPageNumber && !state.menuVisible) {
-                    kotlinx.coroutines.delay(2200)
+                    kotlinx.coroutines.delay(1500)
                     visible.value = false
                 }
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !state.menuVisible && showPageNumber && visible.value,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp),
                 enter = androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.fadeOut(),
             ) {
@@ -338,6 +354,17 @@ class ReaderActivity : BaseActivity() {
                     onShowMenus = { setMenuVisibility(true) },
                     onHideMenus = { setMenuVisibility(false) },
                     viewModel = settingsviewModel,
+                    bookSettings = {
+                        if (bookKey != null && viewModel.canRememberPosition) {
+                            val labels = listOf("跟随全局", "常显", "自动淡出", "隐藏")
+                            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                eu.kanade.presentation.glass.GlassChip("本书页码 · ${labels[mode.intValue]}") {
+                                    mode.intValue = (mode.intValue + 1) % labels.size
+                                    overrides.edit().putInt(bookKey, mode.intValue).apply()
+                                }
+                            }
+                        }
+                    },
                 )
             }
             is ReaderViewModel.Dialog.ReadingModeSelect -> {
@@ -386,7 +413,9 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        (viewModel.state.value.viewer as? eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer)?.saveViewport()
+        val viewer = viewModel.state.value.viewer
+        (viewer as? eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer)?.saveViewport()
+        (viewer as? eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer)?.saveVisiblePage()
         viewModel.saveHistory()
         super.onPause()
     }
@@ -502,6 +531,87 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
 
+        val scrub =
+            remember(state.currentChapter, state.menuVisible) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+        androidx.lifecycle.compose.LifecycleResumeEffect(scrub) {
+            onPauseOrDispose {
+                scrub.value = null
+                isScrollingThroughPages = false
+            }
+        }
+        if (state.menuVisible) {
+            scrub.value?.let { index ->
+                val page = state.currentChapter?.pages?.getOrNull(index)
+                androidx.compose.runtime.key(page, index) {
+                    var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+                    val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, page) {
+                        try {
+                            value = null
+                            kotlinx.coroutines.delay(48)
+                            if (page == null) return@produceState
+                            val loader = page.chapter.pageLoader
+                            if (loader is eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader) {
+                                if (page.stream == null) kotlinx.coroutines.delay(85)
+                                try {
+                                    loader.preparePreview(page)
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    return@produceState
+                                }
+                            }
+                            val stream = page.stream ?: return@produceState
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    val options = android.graphics.BitmapFactory.Options()
+                                    options.inJustDecodeBounds = true
+                                    stream().use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                                    if (options.outWidth <= 0 || options.outHeight <= 0) return@runCatching null
+                                    options.inJustDecodeBounds = false
+                                    while (maxOf(
+                                            options.outHeight,
+                                            options.outWidth,
+                                        ) / options.inSampleSize.coerceAtLeast(1) > 480
+                                    ) {
+                                        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+                                    }
+                                    stream().use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                                }.getOrNull()
+                            }
+                        } finally {
+                            loading = false
+                        }
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            tonalElevation = 6.dp,
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (thumb == null && page != null) {
+                                    val hint = if (loading) R.string.yj_load else R.string.yj_preview
+                                    androidx.compose.material3.Text(
+                                        androidx.compose.ui.res.stringResource(hint),
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                thumb?.let {
+                                    androidx.compose.foundation.Image(
+                                        it.asImageBitmap(),
+                                        null,
+                                        Modifier.size(106.dp, 146.dp),
+                                    )
+                                }
+                                androidx.compose.material3.Text("${index + 1} / ${state.totalPages}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
         ReaderAppBars(
             visible = state.menuVisible,
 
@@ -533,13 +643,20 @@ class ReaderActivity : BaseActivity() {
             enabledNext = state.viewerChapters?.nextChapter != null,
             onPreviousChapter = ::loadPreviousChapter,
             enabledPrevious = state.viewerChapters?.prevChapter != null,
-            currentPage = state.currentPage,
+            currentPage = scrub.value?.plus(1) ?: state.currentPage,
             totalPages = state.totalPages,
             onPageIndexChange = {
                 isScrollingThroughPages = true
-                moveToPageIndex(it)
+                scrub.value = it
             },
             onPageIndexChangeFinished = {
+                scrub.value?.takeIf {
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                        viewModel.state.value.menuVisible &&
+                        state.currentChapter === viewModel.state.value.currentChapter &&
+                        it in 0 until state.totalPages
+                }?.let { moveToPageIndex(it) }
+                scrub.value = null
                 isScrollingThroughPages = false
             },
 

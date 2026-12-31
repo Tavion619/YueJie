@@ -30,6 +30,7 @@ import tachiyomi.presentation.core.util.plus
 @Composable
 fun LibraryPager(
     state: PagerState,
+    mediaKey: String,
     contentPadding: PaddingValues,
     hasActiveFilters: Boolean,
     selection: Set<Long>,
@@ -94,9 +95,44 @@ fun LibraryPager(
         val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }
         val onLongClickManga: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
 
+        val modeKey = when (displayMode) {
+            LibraryDisplayMode.List -> "List"
+            LibraryDisplayMode.CompactGrid -> "CompactGrid"
+            LibraryDisplayMode.ComfortableGrid -> "ComfortableGrid"
+            LibraryDisplayMode.CoverOnlyGrid -> "CoverOnlyGrid"
+        }
+        val slot = "$mediaKey:${category.id}:$modeKey:$columns"
+        val storage = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("shelf-position", 0)
+        val persist = searchQuery.isNullOrBlank() && mediaKey.substringBefore(':').isNotEmpty()
+        val key = "$slot:$persist"
+        val index = remember(key) { if (persist) storage.getInt(slot, 0).coerceIn(0, items.size) else 0 }
+        val offset = remember(key) { if (persist) storage.getInt("$slot.y", 0).coerceAtLeast(0) else 0 }
+        val grid = remember(key) { androidx.compose.foundation.lazy.grid.LazyGridState(index, offset) }
+        val list = remember(key) { androidx.compose.foundation.lazy.LazyListState(index, offset) }
+        if (persist) {
+            fun save() {
+                val row = if (displayMode == LibraryDisplayMode.List) {
+                    list.firstVisibleItemIndex
+                } else {
+                    grid.firstVisibleItemIndex
+                }
+                val y = if (displayMode == LibraryDisplayMode.List) {
+                    list.firstVisibleItemScrollOffset
+                } else {
+                    grid.firstVisibleItemScrollOffset
+                }
+                storage.edit().putInt(slot, row).putInt("$slot.y", y).apply()
+            }
+            androidx.lifecycle.compose.LifecycleResumeEffect(key) { onPauseOrDispose { save() } }
+            androidx.compose.runtime.LaunchedEffect(key) {
+                androidx.compose.runtime.snapshotFlow { grid.isScrollInProgress || list.isScrollInProgress }
+                    .collect { if (!it) save() }
+            }
+        }
         when (displayMode) {
             LibraryDisplayMode.List -> {
                 LibraryList(
+                    listState = list,
                     items = items,
                     contentPadding = contentPadding,
                     selection = selection,
@@ -109,6 +145,7 @@ fun LibraryPager(
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
                 LibraryCompactGrid(
+                    gridState = grid,
                     items = items,
                     showTitle = displayMode is LibraryDisplayMode.CompactGrid,
                     columns = columns,
@@ -123,6 +160,7 @@ fun LibraryPager(
             }
             LibraryDisplayMode.ComfortableGrid -> {
                 LibraryComfortableGrid(
+                    gridState = grid,
                     items = items,
                     columns = columns,
                     contentPadding = contentPadding,

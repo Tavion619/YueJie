@@ -50,6 +50,8 @@ internal class OnlinePositions(
         index = groups
     }
 
+    val count get() = index?.sumOf { it.size } ?: 0
+
     fun align(location: Locator): Locator {
         return alignPosition(order, index ?: return location, location)
     }

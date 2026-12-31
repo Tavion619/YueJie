@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -88,7 +89,7 @@ import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.hazeGlassContainer
 import kotlin.math.roundToInt
 
-private val GlassPressSpring = spring<Float>(stiffness = 680f, dampingRatio = 0.42f)
+private val GlassPressSpring = spring<Float>(stiffness = 620f, dampingRatio = 0.72f)
 private val GlassLensSpring = spring<Float>(stiffness = 620f, dampingRatio = 0.40f)
 private val GlassThumbSizeSpring = spring<Dp>(stiffness = 680f, dampingRatio = 0.42f)
 
@@ -612,6 +613,12 @@ fun GlassChip(
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, GlassPressSpring, label = "glassChipPress")
     val containerModifier = if (onClick != null) {
         modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
     } else {
         modifier
     }
@@ -625,21 +632,9 @@ fun GlassChip(
                     scaleX = scale
                     scaleY = scale
                 }
-                .height(30.dp)
+                .sizeIn(minHeight = 30.dp)
                 .clip(shape)
                 .background(bg)
-                .then(
-                    if (onClick != null) {
-                        Modifier.clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -741,43 +736,58 @@ fun GlassSegmented(
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    accent: Boolean = false,
 ) {
     val tokens = LocalGlassTokens.current
     val trackShape = remember { ContinuousRoundedCornerShape(18.dp) }
     val lensShape = remember { ContinuousRoundedCornerShape(14.dp) }
-    val lensIndex by animateFloatAsState(selectedIndex.toFloat(), GlassLensSpring, label = "glassSegLens")
+    if (items.isEmpty()) return
+    val target = selectedIndex.coerceIn(items.indices)
+    val lensIndex = animateFloatAsState(target.toFloat(), GlassLensSpring, label = "glassSegLens")
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val itemWidth = maxWidth / items.size.coerceAtLeast(1)
+        val itemWidth = (maxWidth - 8.dp) / items.size.coerceAtLeast(1)
         GlassSurface(
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().height(if (accent) 48.dp else 44.dp),
             depth = GlassDepth.COMPACT,
             shape = trackShape,
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = itemWidth * lensIndex + 4.dp, y = 4.dp)
-                    .width(itemWidth - 8.dp)
-                    .height(36.dp)
+                    .offset {
+                        val position = lensIndex.value.coerceIn(0f, items.lastIndex.toFloat())
+                        androidx.compose.ui.unit.IntOffset((itemWidth * position + 4.dp).roundToPx(), 4.dp.roundToPx())
+                    }
+                    .width(itemWidth)
+                    .height(if (accent) 40.dp else 36.dp)
                     .clip(lensShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                tokens.glassTint.copy(alpha = 0.90f),
-                                tokens.glassTint.copy(alpha = 0.55f),
-                            ),
+                            if (accent) {
+                                listOf(tokens.primaryFrom, tokens.primaryTo)
+                            } else {
+                                listOf(
+                                    tokens.glassTint.copy(alpha = 0.90f),
+                                    tokens.glassTint.copy(alpha = 0.55f),
+                                )
+                            },
                         ),
                     ),
             )
             Row(modifier = Modifier.fillMaxSize().padding(4.dp)) {
                 items.forEachIndexed { index, label ->
                     val interaction = remember(label) { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val press = animateFloatAsState(if (pressed) 0.95f else 1f, GlassPressSpring, label = "tabPress")
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clip(lensShape)
+                            .graphicsLayer {
+                                scaleX = press.value
+                                scaleY = press.value
+                            }.clip(lensShape)
                             .selectable(
-                                selected = selectedIndex == index,
+                                selected = target == index,
                                 interactionSource = interaction,
                                 indication = null,
                                 role = Role.Tab,
@@ -787,9 +797,21 @@ fun GlassSegmented(
                     ) {
                         Text(
                             label,
-                            color = if (selectedIndex == index) tokens.ink else tokens.ink2,
+                            color = when {
+                                target != index -> tokens.ink2
+                                accent -> if (androidx.core.graphics.ColorUtils.calculateLuminance(
+                                        tokens.primaryFrom.toArgb(),
+                                    ) > 0.18
+                                ) {
+                                    Color.Black
+                                } else {
+                                    Color.White
+                                }
+                                else -> tokens.ink
+                            },
                             fontSize = 12.sp,
-                            fontWeight = if (selectedIndex == index) FontWeight.SemiBold else FontWeight.Medium,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            fontWeight = if (target == index) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                         )
                     }
@@ -960,9 +982,10 @@ fun GlassDock(
     val tokens = LocalGlassTokens.current
     val dockShape = remember { ContinuousRoundedCornerShape(30.dp) }
     val lensShape = remember { ContinuousRoundedCornerShape(24.dp) }
-    val lensIndex by animateFloatAsState(selectedIndex.toFloat(), GlassLensSpring, label = "glassDockLens")
-    val itemWidth = 88.dp
-    val dockWidth = itemWidth * items.size + 10.dp
+    if (items.isEmpty()) return
+    val target = selectedIndex.coerceIn(items.indices)
+    val lensIndex = animateFloatAsState(target.toFloat(), GlassLensSpring, label = "glassDockLens")
+    val dockWidth = 88.dp * items.size + 10.dp
     GlassSurface(
         modifier = modifier
             .width(dockWidth)
@@ -971,11 +994,20 @@ fun GlassDock(
         shape = dockShape,
         fill = tokens.background.copy(alpha = 0.86f),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val itemWidth = (maxWidth - 10.dp).coerceAtLeast(0.dp) / items.size
             Box(
                 modifier = Modifier
                     .padding(start = 5.dp, top = 5.dp)
-                    .offset(x = itemWidth * lensIndex)
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            (
+                                itemWidth *
+                                    lensIndex.value.coerceIn(0f, items.lastIndex.toFloat())
+                                ).roundToPx(),
+                            0,
+                        )
+                    }
                     .width(itemWidth)
                     .height(54.dp)
                     .shadow(
@@ -1001,13 +1033,25 @@ fun GlassDock(
             )
             Row(modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 5.dp)) {
                 items.forEachIndexed { index, item ->
-                    val selected = selectedIndex == index
+                    val selected = target == index
+                    val tabColor = if (!selected) {
+                        tokens.ink2
+                    } else if (tokens.isDark) {
+                        tokens.ink
+                    } else {
+                        tokens.accent
+                    }
                     val interaction = remember(item.label) { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val press = animateFloatAsState(if (pressed) 0.95f else 1f, GlassPressSpring, label = "tabPress")
                     Box(
                         modifier = Modifier
                             .width(itemWidth)
                             .fillMaxSize()
-                            .clip(lensShape)
+                            .graphicsLayer {
+                                scaleX = press.value
+                                scaleY = press.value
+                            }.clip(lensShape)
                             .selectable(
                                 selected = selected,
                                 interactionSource = interaction,
@@ -1021,8 +1065,8 @@ fun GlassDock(
                             Box {
                                 Icon(
                                     painter = item.icon,
-                                    contentDescription = item.label,
-                                    tint = if (selected) tokens.accent else tokens.ink3,
+                                    contentDescription = null,
+                                    tint = tabColor,
                                     modifier = Modifier.size(21.dp),
                                 )
                                 if (item.badge > 0) {
@@ -1034,7 +1078,7 @@ fun GlassDock(
                             }
                             Text(
                                 item.label,
-                                color = if (selected) tokens.accent else tokens.ink3,
+                                color = tabColor,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,

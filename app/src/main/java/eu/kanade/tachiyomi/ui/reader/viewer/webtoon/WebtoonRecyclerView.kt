@@ -145,7 +145,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         }
         animatorSet.playTogether(translationXAnimator, translationYAnimator, scaleAnimator)
         animatorSet.duration = ANIMATOR_DURATION_TIME.toLong()
-        animatorSet.interpolator = DecelerateInterpolator()
+        animatorSet.interpolator = android.view.animation.PathInterpolator(0.22f, 0.75f, 0.25f, 1f)
         animatorSet.start()
         animatorSet.doOnEnd {
             isZooming = false

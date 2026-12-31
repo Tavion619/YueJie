@@ -20,6 +20,7 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.Url
 import java.time.Instant
 import java.util.UUID
+import eu.kanade.tachiyomi.R as AppR
 
 internal fun resourceKey(path: String) = Uri.decode(
     path.substringBefore('#').substringBefore('?').substringAfter("/resource/").trimStart('/'),
@@ -46,6 +47,24 @@ internal class BookProgress(
     val layoutRevision = network?.revision ?: endpoint
     private val seamKey = "$key.seam"
 
+    fun visited(): Set<String> = if (privateMode) emptySet() else prefs.getStringSet("$key.visited", null).orEmpty()
+
+    fun lastSection(): String? = if (privateMode) null else prefs.getString("$key.section", null)
+
+    fun recordSection(href: String) {
+        if (privateMode || href == lastSection()) return
+        val editor = prefs.edit().putString("$key.section", href)
+        val previous = visited()
+        if (href !in previous) editor.putStringSet("$key.visited", previous + href)
+        editor.apply()
+    }
+
+    fun weight() = if (privateMode) 0 else prefs.getInt("$key.positions", 0)
+
+    fun rememberWeight(count: Int) {
+        if (!privateMode && count > 0 && weight() != count) prefs.edit().putInt("$key.positions", count).apply()
+    }
+
     fun saveSeam(value: Pair<Int, Float>?) {
         if (!privateMode) prefs.edit().putString(seamKey, value?.let { "${it.first}:${it.second}" }).apply()
     }
@@ -60,7 +79,10 @@ internal class BookProgress(
         if (!privateMode) prefs.edit().putString("device", it).apply()
     }
     private var positions: Map<String, List<Locator>>? = null
-    val status = MutableStateFlow(if (privateMode) "隐私阅读" else "本地进度")
+    val status =
+        MutableStateFlow(
+            if (privateMode) context.getString(AppR.string.yj_status_0) else context.getString(AppR.string.yj_status_1),
+        )
     val conflict = MutableStateFlow<Locator?>(null)
 
     @Volatile private var remoteReady = false
@@ -71,11 +93,11 @@ internal class BookProgress(
     private fun acceptRemote(remote: Locator) {
         val revision = baseline ?: return
         val time = Instant.parse(revision).toEpochMilli()
-        prefs.edit().remove(seamKey).putString(key, remote.toJSON().toString())
+        prefs.edit().remove(seamKey).remove("$key.section").putString(key, remote.toJSON().toString())
             .putString(revisionKey, revision).putLong("$key.time", time).remove("$key.pending").apply()
         conflict.value = null
         remoteReady = true
-        status.value = "已载入云端进度"
+        status.value = context.getString(AppR.string.yj_status_2)
     }
 
     fun chooseRemote(go: (Locator) -> Boolean) {
@@ -122,22 +144,23 @@ internal class BookProgress(
         val modified = response.optString("modified")
         val remote = response.optJSONObject("locator")?.let { Locator.fromJSON(it) }?.forBook(publication)
         val time = runCatching { Instant.parse(modified).toEpochMilli() }.getOrDefault(0L)
+        remoteReady = false
         baseline = modified
         val pending = prefs.getBoolean("$key.pending", false)
         val known = prefs.getString(revisionKey, null)
         if (response.has("locator") && (remote == null || time <= 0L)) {
-            status.value = "云端位置无效 · 仅存本地"
+            status.value = context.getString(AppR.string.yj_status_3)
             return null
         }
         if (remote == null && !known.isNullOrEmpty()) {
-            status.value = "云端进度已清除 · 仅存本地"
+            status.value = context.getString(AppR.string.yj_status_4)
             return null
         }
         if (remote != null) {
             val newer = !pending && (local == null || time > prefs.getLong("$key.time", 0))
             if (requiresChoice(pending, known, modified, newer, canMove())) {
                 conflict.value = remote
-                status.value = "请选择阅读进度"
+                status.value = context.getString(AppR.string.yj_status_5)
                 return null
             }
             if (newer) {
@@ -170,7 +193,14 @@ internal class BookProgress(
         val now = System.currentTimeMillis()
         prefs.edit().putString(key, text).putLong("$key.time", now).putBoolean("$key.pending", network != null).apply()
         if (conflict.value != null) return
-        status.value = if (network != null && !remoteReady) "已存本地 · 待同步" else "已存本地"
+        status.value =
+            if (network != null &&
+                !remoteReady
+            ) {
+                context.getString(AppR.string.yj_status_6)
+            } else {
+                context.getString(AppR.string.yj_status_7)
+            }
         push(locator, now)
     }
 
@@ -211,7 +241,7 @@ internal class BookProgress(
                     val latest = remote().optString("modified")
                     if (!remoteReady || !sameRevision(baseline, latest)) {
                         remoteReady = false
-                        status.value = "云端有更新，重新打开后核对"
+                        status.value = context.getString(AppR.string.yj_status_8)
                         return@optional false
                     }
                     check(currentAccount() && time == prefs.getLong("$key.time", 0))
@@ -221,6 +251,9 @@ internal class BookProgress(
                     val req = transport.request(
                         "$endpoint/progression",
                     ).put(payload.toString().toRequestBody("application/json".toMediaType())).build()
+                    if (!currentAccount() || conflict.value != null || time != prefs.getLong("$key.time", 0)) {
+                        return@optional false
+                    }
                     transport.execute(req).use { check(it.isSuccessful) }
                     baseline = timestamp
                     prefs.edit().putString(revisionKey, timestamp).apply()
@@ -228,7 +261,14 @@ internal class BookProgress(
                 }
                 if (success != false && time == prefs.getLong("$key.time", 0)) {
                     if (success == true) prefs.edit().remove("$key.pending").apply()
-                    status.value = if (success == true) "已同步" else "已存本地 · 待同步"
+                    status.value =
+                        if (success ==
+                            true
+                        ) {
+                            context.getString(AppR.string.yj_status_9)
+                        } else {
+                            context.getString(AppR.string.yj_status_6)
+                        }
                 }
             }
         }

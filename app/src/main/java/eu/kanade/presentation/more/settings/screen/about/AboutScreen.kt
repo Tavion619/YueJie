@@ -65,6 +65,8 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Locale
 import kotlin.time.Instant
+import androidx.compose.ui.res.stringResource as controlText
+import eu.kanade.tachiyomi.R as AppR
 
 object AboutScreen : Screen() {
 
@@ -73,7 +75,24 @@ object AboutScreen : Screen() {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
-        val handleBack = LocalBackPress.current
+        var privacy by remember { mutableStateOf(false) }
+        if (privacy) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { privacy = false },
+                title = { androidx.compose.material3.Text(controlText(AppR.string.yj_about_0)) },
+                text = {
+                    androidx.compose.material3.Text(
+                        controlText(AppR.string.yj_privacy),
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { privacy = false }) {
+                        androidx.compose.material3.Text(controlText(AppR.string.yj_about_1))
+                    }
+                },
+            )
+        }
+        var feedback by remember { mutableStateOf("仅检查阅界对应渠道的安装包") }
         val navigator = LocalNavigator.currentOrThrow
         var isCheckingUpdates by remember { mutableStateOf(false) }
         val crashLogUtil = remember { context.appGraph.crashLogUtil }
@@ -83,7 +102,7 @@ object AboutScreen : Screen() {
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.pref_category_about),
-                    navigateUp = if (handleBack != null) handleBack::invoke else null,
+                    navigateUp = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
                 )
             },
@@ -112,8 +131,28 @@ object AboutScreen : Screen() {
 
                 if (updaterEnabled) {
                     item {
+                        val checks = androidx.compose.runtime.remember { context.getSharedPreferences("yj-update", 0) }
+                        val auto = androidx.compose.runtime.remember {
+                            androidx.compose.runtime.mutableStateOf(checks.getBoolean("auto", false))
+                        }
                         TextPreferenceWidget(
-                            title = stringResource(MR.strings.check_for_updates),
+                            title = if (auto.value) {
+                                controlText(
+                                    AppR.string.yj_about_7,
+                                )
+                            } else {
+                                controlText(AppR.string.yj_about_8)
+                            },
+                            onPreferenceClick = {
+                                auto.value = !auto.value
+                                checks.edit().putBoolean("auto", auto.value).apply()
+                            },
+                        )
+                    }
+                    item {
+                        TextPreferenceWidget(
+                            title = controlText(AppR.string.yj_about_6),
+                            subtitle = feedback,
                             widget = {
                                 AnimatedVisibility(visible = isCheckingUpdates) {
                                     CircularProgressIndicator(
@@ -126,10 +165,13 @@ object AboutScreen : Screen() {
                                 if (!isCheckingUpdates) {
                                     scope.launch {
                                         isCheckingUpdates = true
+                                        feedback = "正在检查…"
 
                                         checkVersion(
                                             context = context,
+                                            onFeedback = { feedback = it },
                                             onAvailableUpdate = { result ->
+                                                feedback = "发现 ${result.release.version}"
                                                 val updateScreen = NewUpdateScreen(
                                                     versionName = result.release.version,
                                                     changelogInfo = result.release.info,
@@ -149,11 +191,17 @@ object AboutScreen : Screen() {
                     }
                 }
 
+                item {
+                    TextPreferenceWidget(title = controlText(AppR.string.yj_about_2), onPreferenceClick = {
+                        privacy =
+                            true
+                    })
+                }
                 if (!BuildConfig.DEBUG) {
                     item {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.whats_new),
-                            onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
+                            onPreferenceClick = { uriHandler.openUri("https://github.com/Tavion619/YueJie/releases") },
                         )
                     }
                 }
@@ -167,49 +215,16 @@ object AboutScreen : Screen() {
 
                 item {
                     TextPreferenceWidget(
-                        title = stringResource(MR.strings.privacy_policy),
-                        onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
+                        title = controlText(AppR.string.yj_about_3),
+                        subtitle = controlText(AppR.string.yj_about_4),
+                        onPreferenceClick = { uriHandler.openUri("https://github.com/Tavion619/YueJie") },
                     )
                 }
-
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        LinkIcon(
-                            label = stringResource(MR.strings.website),
-                            icon = MaterialSymbols.Rounded.Public,
-                            url = "https://mihon.app",
-                        )
-                        LinkIcon(
-                            label = "Discord",
-                            icon = SimpleIcons.Discord,
-                            url = Constants.URL_DISCORD,
-                        )
-                        LinkIcon(
-                            label = "X",
-                            icon = SimpleIcons.X,
-                            url = "https://x.com/mihonapp",
-                        )
-                        LinkIcon(
-                            label = "Facebook",
-                            icon = SimpleIcons.Facebook,
-                            url = "https://facebook.com/mihonapp",
-                        )
-                        LinkIcon(
-                            label = "Reddit",
-                            icon = SimpleIcons.Reddit,
-                            url = "https://www.reddit.com/r/mihonapp",
-                        )
-                        LinkIcon(
-                            label = "GitHub",
-                            icon = SimpleIcons.Github,
-                            url = "https://github.com/mihonapp",
-                        )
-                    }
+                    TextPreferenceWidget(
+                        title = controlText(AppR.string.yj_about_5),
+                        onPreferenceClick = { uriHandler.openUri("https://github.com/mihonapp/mihon") },
+                    )
                 }
             }
         }
@@ -221,6 +236,7 @@ object AboutScreen : Screen() {
     private suspend fun checkVersion(
         context: Context,
         onAvailableUpdate: (GetApplicationRelease.Result.NewUpdate) -> Unit,
+        onFeedback: (String) -> Unit,
         onFinish: () -> Unit,
     ) {
         val updateChecker = context.appGraph.updateChecker
@@ -231,14 +247,23 @@ object AboutScreen : Screen() {
                         onAvailableUpdate(result)
                     }
                     is GetApplicationRelease.Result.NoNewUpdate -> {
-                        context.toast(MR.strings.update_check_no_new_updates)
+                        onFeedback("当前渠道暂无更高版本")
                     }
                     is GetApplicationRelease.Result.OsTooOld -> {
-                        context.toast(MR.strings.update_check_eol)
+                        onFeedback("当前系统版本不支持更新")
                     }
                 }
             } catch (e: Exception) {
-                context.toast(e.message)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val code = (e as? eu.kanade.tachiyomi.network.HttpException)?.code
+                val causes = generateSequence<Throwable>(e) { it.cause }.take(8)
+                val message = when {
+                    code == 403 || code == 429 -> "更新服务限制访问（HTTP $code），请稍后重试或查看更新日志"
+                    code != null -> "更新服务返回 HTTP $code，请稍后重试"
+                    causes.any { it is java.net.UnknownHostException } -> "无法连接更新服务，请检查网络或 DNS"
+                    else -> "检查失败，请检查网络或稍后重试"
+                }
+                onFeedback(message)
                 logcat(LogPriority.ERROR, e)
             } finally {
                 onFinish()
@@ -248,6 +273,7 @@ object AboutScreen : Screen() {
 
     fun getVersionName(withBuildDate: Boolean): String {
         return when {
+            BuildConfig.BUILD_TYPE == "fast" -> "阅界 v${BuildConfig.VERSION_NAME} · 测试版"
             BuildConfig.DEBUG -> {
                 "Debug ${BuildConfig.COMMIT_SHA}".let {
                     if (withBuildDate) {

@@ -15,6 +15,7 @@ import tachiyomi.presentation.core.util.plus
 
 @Composable
 internal fun LibraryList(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     items: List<LibraryItem>,
     contentPadding: PaddingValues,
     selection: Set<Long>,
@@ -25,6 +26,7 @@ internal fun LibraryList(
     onGlobalSearchClicked: () -> Unit,
 ) {
     FastScrollLazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
     ) {
@@ -40,6 +42,7 @@ internal fun LibraryList(
 
         items(
             items = items,
+            key = { it.libraryManga.manga.id },
             contentType = { "library_list_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga

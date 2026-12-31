@@ -30,8 +30,10 @@ internal fun LibraryCompactGrid(
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
 ) {
     LazyLibraryGrid(
+        gridState = gridState,
         modifier = Modifier.fillMaxSize(),
         columns = columns,
         contentPadding = contentPadding,
@@ -40,28 +42,38 @@ internal fun LibraryCompactGrid(
 
         items(
             items = items,
+            key = { it.libraryManga.manga.id },
             contentType = { "library_compact_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga
             val library = LocalContext.current.appGraph.epubLibrary
+            val ebook = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.yj_book)
             val owner = LocalLifecycleOwner.current
+            val progress = androidx.compose.runtime.remember(manga.id, manga.source) {
+                androidx.compose.runtime.mutableStateOf<Float?>(null)
+            }
             val label = key(manga.id, manga.source) {
                 produceState<String?>(null, owner, manga.lastUpdate, libraryItem.libraryManga.totalChapters) {
                     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                        value = library.shelfLabel(manga.id, manga.source) { value = "电子书" }
+                        progress.value = null
+                        value = library.shelfLabel(manga.id, manga.source, { progress.value = it }) { value = ebook }
                     }
                 }.value
             }
             MangaCompactGridItem(
+                readingProgress = if (!LocalShelfBars.current) {
+                    null
+                } else if (label != null || progress.value != null) {
+                    progress.value
+                } else {
+                    val book = libraryItem.libraryManga
+                    if (book.totalChapters > 0) 1f - book.unreadCount.toFloat() / book.totalChapters else null
+                },
                 isSelected = manga.id in selection,
                 title = manga.title.takeIf { showTitle },
-                subtitle = buildString {
-                    append(
-                        label
-                            ?: stringResource(MR.strings.library_chapter_count, libraryItem.libraryManga.totalChapters),
-                    )
-                    manga.author?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" · $it") }
-                },
+                author = manga.author?.trim().orEmpty(),
+                subtitle =
+                label ?: stringResource(MR.strings.library_chapter_count, libraryItem.libraryManga.totalChapters),
                 coverData = MangaCover(
                     mangaId = manga.id,
                     sourceId = manga.source,

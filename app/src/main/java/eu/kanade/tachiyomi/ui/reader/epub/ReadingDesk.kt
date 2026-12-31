@@ -46,6 +46,22 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.getOrElse
 import java.util.UUID
+import eu.kanade.tachiyomi.R as AppR
+
+internal fun splitReadingDays(
+    ms: Long,
+    end: java.time.Instant = java.time.Instant.now(),
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): Map<String, Long> = buildMap {
+    var cursor = end.minusMillis(ms)
+    while (cursor < end) {
+        val date = cursor.atZone(zone).toLocalDate()
+        val limit = minOf(end, date.plusDays(1).atStartOfDay(zone).toInstant())
+        val span = limit.toEpochMilli() - cursor.toEpochMilli()
+        if (span > 0) put("day.$date", span)
+        cursor = limit
+    }
+}
 
 internal class ReadingDesk(
     private val context: Context,
@@ -61,6 +77,9 @@ internal class ReadingDesk(
     private var editing by mutableStateOf<Mark?>(null)
     private var draft by mutableStateOf("")
     private var tab by mutableStateOf(0)
+    private var addingBookmark: kotlinx.coroutines.Job? = null
+    private var lastBookmark: Locator? = null
+    private var bookmarkTime = 0L
     private var query by mutableStateOf("")
     private var action: ActionMode? = null
     val selecting get() = action != null
@@ -80,10 +99,14 @@ internal class ReadingDesk(
         }
     }
 
+    private var markQuery by mutableStateOf("")
+    private fun day() = "day." + java.time.LocalDate.now()
     fun record(ms: Long) {
-        if (hidden) return
-        duration += ms.coerceAtLeast(0)
-        prefs.edit().putLong("time", duration).apply()
+        if (hidden || ms <= 0) return
+        duration += ms
+        val editor = prefs.edit().putLong("time", duration)
+        splitReadingDays(ms).forEach { (key, value) -> editor.putLong(key, prefs.getLong(key, 0) + value) }
+        editor.apply()
     }
 
     private fun render() {
@@ -106,10 +129,10 @@ internal class ReadingDesk(
 
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
         action = mode
-        menu.add(0, 1, 0, "复制")
+        menu.add(0, 1, 0, context.getString(AppR.string.yj_readingdesk0))
         if (!hidden) {
-            menu.add(0, 2, 1, "高亮")
-            menu.add(0, 3, 2, "笔记")
+            menu.add(0, 2, 1, context.getString(AppR.string.yj_readingdesk1))
+            menu.add(0, 3, 2, context.getString(AppR.string.yj_readingdesk2))
         }
         return true
     }
@@ -146,6 +169,7 @@ internal class ReadingDesk(
     @Composable
     fun Panel(
         loc: Locator,
+        sectionTitle: String?,
         elapsed: Long,
         info: Boolean,
         infoMask: Int,
@@ -159,7 +183,14 @@ internal class ReadingDesk(
     ) {
         Column(Modifier.heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("书签与笔记", "全文搜索", "阅读辅助").forEachIndexed { i, title ->
+                listOf(
+                    context.getString(AppR.string.yj_readingdesk3),
+                    context.getString(AppR.string.yj_readingdesk4),
+                    context.getString(AppR.string.yj_readingdesk5),
+                ).forEachIndexed {
+                        i,
+                        title,
+                    ->
                     GlassChip(title, selected = tab == i) { tab = i }
                 }
             }
@@ -167,33 +198,50 @@ internal class ReadingDesk(
                 0 -> {
                     val item = editing
                     if (hidden) {
-                        Text("隐私阅读不记录书签、笔记与时长")
+                        Text(context.getString(AppR.string.yj_readingdesk6))
                     } else if (item != null) {
                         Text(item.loc.text.highlight ?: item.loc.title.orEmpty(), maxLines = 2)
-                        OutlinedTextField(draft, { draft = it.take(4000) }, label = { Text("写下想法") }, maxLines = 3)
+                        OutlinedTextField(draft, {
+                            draft = it.take(4000)
+                        }, label = { Text(context.getString(AppR.string.yj_readingdesk7)) }, maxLines = 3)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassChip("保存") { update(item.copy(note = draft)) }
-                            GlassChip("取消") { editing = null }
+                            GlassChip(context.getString(AppR.string.yj_readingdesk8)) {
+                                update(item.copy(note = draft))
+                            }
+                            GlassChip(context.getString(AppR.string.yj_readingdesk9)) { editing = null }
                             if (item in marks) {
                                 var confirm by remember(item.id) { mutableStateOf(false) }
-                                GlassChip("删除") { confirm = true }
+                                GlassChip(context.getString(AppR.string.yj_readingdesk10)) { confirm = true }
                                 if (confirm) {
                                     androidx.compose.material3.AlertDialog(
                                         onDismissRequest = { confirm = false },
-                                        title = { Text("删除这条标记？") },
-                                        text = { Text("关联的笔记和高亮也会删除，无法撤销。") },
-                                        confirmButton = { GlassChip("确认删除") { update(item, true) } },
-                                        dismissButton = { GlassChip("保留") { confirm = false } },
+                                        title = { Text(context.getString(AppR.string.yj_readingdesk11)) },
+                                        text = { Text(context.getString(AppR.string.yj_readingdesk12)) },
+                                        confirmButton = {
+                                            GlassChip(context.getString(AppR.string.yj_readingdesk13)) {
+                                                update(item, true)
+                                            }
+                                        },
+                                        dismissButton = {
+                                            GlassChip(context.getString(AppR.string.yj_readingdesk14)) {
+                                                confirm =
+                                                    false
+                                            }
+                                        },
                                     )
                                 }
                             }
                         }
                     } else {
-                        GlassChip("添加当前位置书签") {
-                            scope.launch {
-                                val title = book.publication.contentsLinks().firstOrNull {
-                                    resourceKey(it.url().toString()) == resourceKey(loc.href.toString())
-                                }?.title ?: loc.title ?: "书签"
+                        GlassChip(context.getString(AppR.string.yj_readingdesk15)) {
+                            if (addingBookmark?.isActive == true) return@GlassChip
+                            addingBookmark = scope.launch {
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (lastBookmark == loc && now - bookmarkTime < 700L) return@launch
+                                lastBookmark = loc
+                                bookmarkTime = now
+                                val title =
+                                    sectionTitle ?: loc.title ?: context.getString(AppR.string.yj_bookmark_title)
                                 val snippet = optional {
                                     nav.evaluateJavascript(
                                         """(()=>{const r=document.caretRangeFromPoint(innerWidth*.12,innerHeight*.12);return r?.startContainer?.textContent?.slice(r.startOffset,r.startOffset+48).trim()||''})()""",
@@ -203,9 +251,68 @@ internal class ReadingDesk(
                                 update(Mark(UUID.randomUUID().toString(), loc.copy(title = label), ""))
                             }
                         }
-                        if (marks.isEmpty()) Text("长按正文可复制、高亮或写笔记", style = MaterialTheme.typography.bodySmall)
+                        if (marks.isNotEmpty()) {
+                            val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+                                androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
+                            ) { uri ->
+                                if (uri != null) {
+                                    val snapshot = marks.toList()
+                                    scope.launch {
+                                        val ok = optional {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                checkNotNull(
+                                                    context.contentResolver.openOutputStream(uri),
+                                                ).bufferedWriter().use { out ->
+                                                    snapshot.forEach { mark ->
+                                                        out.appendLine(mark.loc.title ?: "书签")
+                                                        mark.loc.text.highlight?.let { out.appendLine(it) }
+                                                        out.appendLine(mark.note).appendLine()
+                                                    }
+                                                }
+                                                true
+                                            }
+                                        }
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (ok ==
+                                                true
+                                            ) {
+                                                "导出完成"
+                                            } else {
+                                                "导出失败"
+                                            },
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth()) {
+                                OutlinedTextField(markQuery, {
+                                    markQuery = it.take(100)
+                                }, Modifier.weight(1f), label = {
+                                    Text(context.getString(AppR.string.yj_mark_filter), maxLines = 1)
+                                }, singleLine = true)
+                                GlassChip(context.getString(AppR.string.yj_readingdesk16)) {
+                                    exporter.launch("阅界-书签与笔记.txt")
+                                }
+                            }
+                        }
+                        if (marks.isEmpty()) {
+                            Text(
+                                context.getString(AppR.string.yj_mark_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         LazyColumn {
-                            items(marks, key = { it.id }) { mark ->
+                            items(
+                                marks.filter { m ->
+                                    markQuery.isBlank() ||
+                                        listOfNotNull(m.loc.title, m.loc.text.highlight, m.note).any {
+                                            it.contains(markQuery.trim(), true)
+                                        }
+                                },
+                                key = { it.id },
+                            ) { mark ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                     val label = mark.loc.text.highlight ?: mark.loc.title ?: "书签"
                                     val p = ((mark.loc.locations.totalProgression ?: 0.0) * 1000).toInt() / 10.0
@@ -216,7 +323,7 @@ internal class ReadingDesk(
                                         },
                                         maxLines = 3,
                                     )
-                                    GlassChip("编辑") {
+                                    GlassChip(context.getString(AppR.string.yj_readingdesk17)) {
                                         editing = mark
                                         draft = mark.note
                                     }
@@ -227,14 +334,29 @@ internal class ReadingDesk(
                 }
                 1 -> Search(go)
                 else -> {
+                    if (!hidden) {
+                        val today = day()
+                        val session = splitReadingDays(elapsed)
+                        val days = (prefs.all.keys.filter { it.startsWith("day.") }.toSet() + session.keys).size
+                        val todayMs = prefs.getLong(today, 0) + (session[today] ?: 0L)
+                        Text("本书今日 ${todayMs / 60000} 分钟 · 阅读 $days 天")
+                    }
                     if (!hidden) Text("本书累计 ${(duration + elapsed) / 60000} 分钟 · 打开 $visits 次 · ${marks.size} 条标记")
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        GlassChip("信息栏", selected = info, onClick = toggle)
+                        GlassChip(context.getString(AppR.string.yj_readingdesk18), selected = info, onClick = toggle)
                         if (info) {
-                            listOf("章节", "时间", "电量", "进度").forEachIndexed { index, title ->
+                            listOf(
+                                context.getString(AppR.string.yj_readingdesk19),
+                                context.getString(AppR.string.yj_readingdesk20),
+                                context.getString(AppR.string.yj_readingdesk21),
+                                context.getString(AppR.string.yj_readingdesk22),
+                            ).forEachIndexed {
+                                    index,
+                                    title,
+                                ->
                                 val bit = 1 shl index
                                 GlassChip(title, selected = infoMask and bit != 0) {
                                     val next = infoMask xor bit
@@ -254,7 +376,7 @@ internal class ReadingDesk(
                                 else -> 0
                             }
                         }
-                        GlassChip("开始自动滚动", onClick = play)
+                        GlassChip(context.getString(AppR.string.yj_readingdesk23), onClick = play)
                     } else {
                         Text("切换到滚动模式可自动阅读")
                     }
