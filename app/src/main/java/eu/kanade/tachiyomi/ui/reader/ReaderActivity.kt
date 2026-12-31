@@ -104,6 +104,7 @@ import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.glass.glassSkin
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.ByteArrayOutputStream
 import kotlin.time.Duration.Companion.seconds
@@ -412,7 +413,12 @@ class ReaderActivity : BaseActivity() {
         readingModeToast?.cancel()
     }
 
+    private val previewCache = object : android.util.LruCache<ReaderPage, android.graphics.Bitmap>(2 * 1024 * 1024) {
+        override fun sizeOf(key: ReaderPage, value: android.graphics.Bitmap) = value.allocationByteCount
+    }
+
     override fun onPause() {
+        previewCache.evictAll()
         val viewer = viewModel.state.value.viewer
         (viewer as? eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer)?.saveViewport()
         (viewer as? eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer)?.saveVisiblePage()
@@ -544,11 +550,11 @@ class ReaderActivity : BaseActivity() {
                 val page = state.currentChapter?.pages?.getOrNull(index)
                 androidx.compose.runtime.key(page, index) {
                     var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-                    val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, page) {
+                    val cached = androidx.compose.runtime.remember(page) { page?.let(previewCache::get) }
+                    val thumb by androidx.compose.runtime.produceState(cached, page) {
                         try {
-                            value = null
+                            if (page == null || cached != null) return@produceState
                             kotlinx.coroutines.delay(48)
-                            if (page == null) return@produceState
                             val loader = page.chapter.pageLoader
                             if (loader is eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader) {
                                 if (page.stream == null) kotlinx.coroutines.delay(85)
@@ -578,6 +584,9 @@ class ReaderActivity : BaseActivity() {
                                     stream().use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
                                 }.getOrNull()
                             }
+                            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                value?.let { previewCache.put(page, it) }
+                            }
                         } finally {
                             loading = false
                         }
@@ -585,7 +594,11 @@ class ReaderActivity : BaseActivity() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.Surface(
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            tonalElevation = 6.dp,
+                            modifier = Modifier.glassSkin(
+                                androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                floating = true,
+                            ),
+                            color = androidx.compose.ui.graphics.Color.Transparent,
                         ) {
                             androidx.compose.foundation.layout.Column(
                                 Modifier.padding(10.dp),

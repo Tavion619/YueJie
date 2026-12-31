@@ -72,12 +72,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
-import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.glass.GlassDepth
 import eu.kanade.presentation.glass.GlassGroupCard
-import eu.kanade.presentation.glass.GlassSurface
 import eu.kanade.presentation.glass.LocalGlassTokens
+import eu.kanade.presentation.glass.SoftLightDock
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
 import eu.kanade.presentation.manga.components.ExpandableMangaDescription
@@ -166,80 +165,82 @@ fun MangaScreen(
         }
     }
 
-    if (!isTabletUi) {
-        MangaScreenSmallImpl(
-            state = state,
-            snackbarHostState = snackbarHostState,
-            nextUpdate = nextUpdate,
-            chapterSwipeStartAction = chapterSwipeStartAction,
-            chapterSwipeEndAction = chapterSwipeEndAction,
-            navigateUp = navigateUp,
-            onChapterClicked = onChapterClicked,
-            onDownloadChapter = onDownloadChapter,
-            downloadProgressProvider = downloadProgressProvider,
-            onAddToLibraryClicked = onAddToLibraryClicked,
-            onWebViewClicked = onWebViewClicked,
-            onWebViewLongClicked = onWebViewLongClicked,
-            onTrackingClicked = onTrackingClicked,
-            onTagSearch = onTagSearch,
-            onCopyTagToClipboard = onCopyTagToClipboard,
-            onFilterClicked = onFilterButtonClicked,
-            onRefresh = onRefresh,
-            onContinueReading = onContinueReading,
-            onSearch = onSearch,
-            onCoverClicked = onCoverClicked,
-            onShareClicked = onShareClicked,
-            onDownloadActionClicked = onDownloadActionClicked,
-            onEditCategoryClicked = onEditCategoryClicked,
-            onEditIntervalClicked = onEditFetchIntervalClicked,
-            onMigrateClicked = onMigrateClicked,
-            onEditNotesClicked = onEditNotesClicked,
-            onMultiBookmarkClicked = onMultiBookmarkClicked,
-            onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-            onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-            onMultiDeleteClicked = onMultiDeleteClicked,
-            onChapterSwipe = onChapterSwipe,
-            onChapterSelected = onChapterSelected,
-            onAllChapterSelected = onAllChapterSelected,
-            onInvertSelection = onInvertSelection,
-        )
-    } else {
-        MangaScreenLargeImpl(
-            state = state,
-            snackbarHostState = snackbarHostState,
-            chapterSwipeStartAction = chapterSwipeStartAction,
-            chapterSwipeEndAction = chapterSwipeEndAction,
-            nextUpdate = nextUpdate,
-            navigateUp = navigateUp,
-            onChapterClicked = onChapterClicked,
-            onDownloadChapter = onDownloadChapter,
-            downloadProgressProvider = downloadProgressProvider,
-            onAddToLibraryClicked = onAddToLibraryClicked,
-            onWebViewClicked = onWebViewClicked,
-            onWebViewLongClicked = onWebViewLongClicked,
-            onTrackingClicked = onTrackingClicked,
-            onTagSearch = onTagSearch,
-            onCopyTagToClipboard = onCopyTagToClipboard,
-            onFilterButtonClicked = onFilterButtonClicked,
-            onRefresh = onRefresh,
-            onContinueReading = onContinueReading,
-            onSearch = onSearch,
-            onCoverClicked = onCoverClicked,
-            onShareClicked = onShareClicked,
-            onDownloadActionClicked = onDownloadActionClicked,
-            onEditCategoryClicked = onEditCategoryClicked,
-            onEditIntervalClicked = onEditFetchIntervalClicked,
-            onMigrateClicked = onMigrateClicked,
-            onEditNotesClicked = onEditNotesClicked,
-            onMultiBookmarkClicked = onMultiBookmarkClicked,
-            onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
-            onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-            onMultiDeleteClicked = onMultiDeleteClicked,
-            onChapterSwipe = onChapterSwipe,
-            onChapterSelected = onChapterSelected,
-            onAllChapterSelected = onAllChapterSelected,
-            onInvertSelection = onInvertSelection,
-        )
+    eu.kanade.tachiyomi.ui.reader.epub.ProvideBookContents(state.resumeChapter) {
+        if (!isTabletUi) {
+            MangaScreenSmallImpl(
+                state = state,
+                snackbarHostState = snackbarHostState,
+                nextUpdate = nextUpdate,
+                chapterSwipeStartAction = chapterSwipeStartAction,
+                chapterSwipeEndAction = chapterSwipeEndAction,
+                navigateUp = navigateUp,
+                onChapterClicked = onChapterClicked,
+                onDownloadChapter = onDownloadChapter,
+                downloadProgressProvider = downloadProgressProvider,
+                onAddToLibraryClicked = onAddToLibraryClicked,
+                onWebViewClicked = onWebViewClicked,
+                onWebViewLongClicked = onWebViewLongClicked,
+                onTrackingClicked = onTrackingClicked,
+                onTagSearch = onTagSearch,
+                onCopyTagToClipboard = onCopyTagToClipboard,
+                onFilterClicked = onFilterButtonClicked,
+                onRefresh = onRefresh,
+                onContinueReading = onContinueReading,
+                onSearch = onSearch,
+                onCoverClicked = onCoverClicked,
+                onShareClicked = onShareClicked,
+                onDownloadActionClicked = onDownloadActionClicked,
+                onEditCategoryClicked = onEditCategoryClicked,
+                onEditIntervalClicked = onEditFetchIntervalClicked,
+                onMigrateClicked = onMigrateClicked,
+                onEditNotesClicked = onEditNotesClicked,
+                onMultiBookmarkClicked = onMultiBookmarkClicked,
+                onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+                onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                onMultiDeleteClicked = onMultiDeleteClicked,
+                onChapterSwipe = onChapterSwipe,
+                onChapterSelected = onChapterSelected,
+                onAllChapterSelected = onAllChapterSelected,
+                onInvertSelection = onInvertSelection,
+            )
+        } else {
+            MangaScreenLargeImpl(
+                state = state,
+                snackbarHostState = snackbarHostState,
+                chapterSwipeStartAction = chapterSwipeStartAction,
+                chapterSwipeEndAction = chapterSwipeEndAction,
+                nextUpdate = nextUpdate,
+                navigateUp = navigateUp,
+                onChapterClicked = onChapterClicked,
+                onDownloadChapter = onDownloadChapter,
+                downloadProgressProvider = downloadProgressProvider,
+                onAddToLibraryClicked = onAddToLibraryClicked,
+                onWebViewClicked = onWebViewClicked,
+                onWebViewLongClicked = onWebViewLongClicked,
+                onTrackingClicked = onTrackingClicked,
+                onTagSearch = onTagSearch,
+                onCopyTagToClipboard = onCopyTagToClipboard,
+                onFilterButtonClicked = onFilterButtonClicked,
+                onRefresh = onRefresh,
+                onContinueReading = onContinueReading,
+                onSearch = onSearch,
+                onCoverClicked = onCoverClicked,
+                onShareClicked = onShareClicked,
+                onDownloadActionClicked = onDownloadActionClicked,
+                onEditCategoryClicked = onEditCategoryClicked,
+                onEditIntervalClicked = onEditFetchIntervalClicked,
+                onMigrateClicked = onMigrateClicked,
+                onEditNotesClicked = onEditNotesClicked,
+                onMultiBookmarkClicked = onMultiBookmarkClicked,
+                onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
+                onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+                onMultiDeleteClicked = onMultiDeleteClicked,
+                onChapterSwipe = onChapterSwipe,
+                onChapterSelected = onChapterSelected,
+                onAllChapterSelected = onAllChapterSelected,
+                onInvertSelection = onInvertSelection,
+            )
+        }
     }
 }
 
@@ -294,6 +295,7 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
 ) {
     val chapterListState = rememberLazyListState()
+    eu.kanade.tachiyomi.ui.base.activity.MotionHint(chapterListState.isScrollInProgress)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -361,9 +363,9 @@ private fun MangaScreenSmallImpl(
                         chapterTitle = nextChapter?.name,
                         onClick = { nextChapter?.let(onContinueReading) },
                         modifier = Modifier
-                            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)
-                            .widthIn(max = 460.dp)
-                            .fillMaxWidth(),
+                            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                            .widthIn(max = 380.dp)
+                            .fillMaxWidth(0.92f),
                     )
                 }
             } else {
@@ -395,12 +397,12 @@ private fun MangaScreenSmallImpl(
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight().padding(bottom = contentPadding.calculateBottomPadding()),
+                    modifier = Modifier.fillMaxHeight(),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
                         end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = 12.dp,
+                        bottom = contentPadding.calculateBottomPadding() + 12.dp,
                     ),
                 ) {
                     item(
@@ -579,6 +581,7 @@ fun MangaScreenLargeImpl(
     var topBarHeight by remember { mutableIntStateOf(0) }
 
     val chapterListState = rememberLazyListState()
+    eu.kanade.tachiyomi.ui.base.activity.MotionHint(chapterListState.isScrollInProgress)
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
@@ -936,17 +939,25 @@ private fun MangaReaderCta(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGlassTokens.current
-    val shape = remember { ContinuousRoundedCornerShape(24.dp) }
+    val book = eu.kanade.tachiyomi.ui.reader.epub.LocalDetailContents.current
+    val entries = book?.entries.orEmpty()
+    val active = book?.active
+    val index = remember(entries, active) {
+        eu.kanade.tachiyomi.ui.reader.epub.sectionIndex(entries, active)
+    }
+    val label = when {
+        book == null -> chapterLabel
+        index < 0 -> null
+        else -> eu.kanade.tachiyomi.ui.reader.epub.sectionLabel(
+            androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.yj_book_chapter, index + 1),
+            entries[index].first,
+        )
+    }
     val actionLabel = stringResource(
-        if (hasReadChapters) MR.strings.manga_continue_reading else MR.strings.manga_start_reading,
+        if (hasReadChapters || active != null) MR.strings.manga_continue_reading else MR.strings.manga_start_reading,
     )
-    GlassSurface(
-        modifier = modifier
-            .height(with(LocalDensity.current) { 72.dp + 24.dp * (fontScale - 1f).coerceIn(0f, 1f) })
-            .border(1.dp, tokens.accent.copy(alpha = 0.32f), shape),
-        depth = GlassDepth.HERO,
-        shape = shape,
-        fill = tokens.background.copy(alpha = if (tokens.isDark) 0.94f else 0.95f),
+    SoftLightDock(
+        modifier = modifier.height(with(LocalDensity.current) { 54.dp + 24.dp * (fontScale - 1f).coerceIn(0f, 1f) }),
         onClick = onClick,
     ) {
         Row(
@@ -959,22 +970,24 @@ private fun MangaReaderCta(
                 Text(
                     text = buildString {
                         append(actionLabel)
-                        if (!chapterLabel.isNullOrBlank()) {
+                        if (!label.isNullOrBlank()) {
                             append(" · ")
-                            append(chapterLabel)
+                            append(label)
                         }
                     },
                     color = tokens.ink,
                     fontSize = 13.5.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!chapterTitle.isNullOrBlank()) {
+                if (book == null && !chapterTitle.isNullOrBlank()) {
                     Text(
                         text = chapterTitle,
-                        color = tokens.ink3,
+                        color = tokens.ink2,
                         fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -983,9 +996,9 @@ private fun MangaReaderCta(
             }
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(38.dp)
                     .shadow(
-                        10.dp,
+                        5.dp,
                         CircleShape,
                         ambientColor = tokens.accent.copy(alpha = 0.45f),
                         spotColor = tokens.accent.copy(alpha = 0.40f),
@@ -998,7 +1011,7 @@ private fun MangaReaderCta(
                     imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import androidx.annotation.IntRange
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -16,10 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import eu.kanade.presentation.theme.TachiyomiTheme
 import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
+import tachiyomi.presentation.core.glass.glassSkin
 
 /**
  * A wrapper for [CircularProgressIndicator] that always rotates.
@@ -61,9 +64,15 @@ class ReaderProgressIndicator @JvmOverloads constructor(
                         100 -> context.getString(eu.kanade.tachiyomi.R.string.yj_decode)
                         else -> context.getString(eu.kanade.tachiyomi.R.string.yj_load)
                     }
-                    androidx.compose.material3.Surface(shape = androidx.compose.material3.MaterialTheme.shapes.small) {
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.glassSkin(floating = true),
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = tachiyomi.presentation.core.glass.LocalGlassTokens.current.ink,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                    ) {
                         androidx.compose.material3.Text(
                             label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                         )
                     }

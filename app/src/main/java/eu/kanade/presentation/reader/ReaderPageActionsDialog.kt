@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ContentCopy
@@ -96,12 +97,15 @@ private fun SetCoverDialog(
             Text(stringResource(MR.strings.confirm_set_image_as_cover))
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            GlassAction(
+                primary = true,
+                onClick = onConfirm,
+            ) {
                 Text(stringResource(MR.strings.action_ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            GlassAction(onClick = onDismiss) {
                 Text(stringResource(MR.strings.action_cancel))
             }
         },

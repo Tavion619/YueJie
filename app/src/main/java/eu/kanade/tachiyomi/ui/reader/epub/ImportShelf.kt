@@ -22,8 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.glass.GlassChip
 import eu.kanade.presentation.glass.GlassSurface
+import eu.kanade.presentation.glass.glassInput
+import eu.kanade.presentation.glass.glassInputColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,9 +93,11 @@ internal fun ImportShelf() {
                     {
                         query = it
                     },
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().glassInput(),
                     singleLine = true,
                     placeholder = { Text(context.getString(AppR.string.yj_importshelf4)) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = glassInputColors(),
                 )
                 val matches = remember(list, dates, query) {
                     list.entries.filter { it.value.toString().contains(query.trim(), true) }
@@ -124,7 +129,7 @@ internal fun ImportShelf() {
                     }
                 }
                 selected?.let { id ->
-                    androidx.compose.material3.AlertDialog(
+                    GlassAlertDialog(
                         onDismissRequest = { selected = null },
                         title = {
                             Text(
@@ -142,9 +147,16 @@ internal fun ImportShelf() {
                                 Text(context.getString(AppR.string.yj_remove, list[id]?.toString().orEmpty()))
                             } else {
                                 Column {
-                                    androidx.compose.material3.OutlinedTextField(name, {
-                                        name = it.take(160)
-                                    }, singleLine = true)
+                                    androidx.compose.material3.OutlinedTextField(
+                                        name,
+                                        {
+                                            name = it.take(160)
+                                        },
+                                        singleLine = true,
+                                        modifier = androidx.compose.ui.Modifier.glassInput(),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                        colors = glassInputColors(),
+                                    )
                                     GlassChip(context.getString(AppR.string.yj_importshelf10)) { removing = true }
                                 }
                             }

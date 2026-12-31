@@ -116,4 +116,16 @@
     <string name="yj_bookmark_title">书签</string>
     <string name="yj_mark_filter">搜索书签与笔记</string>
     <string name="yj_mark_hint">长按正文可复制、高亮或写笔记</string>
+    <string name="yj_section_number">第 %1$d 节</string>
+    <string name="yj_sync_page">读取书架 · 第 %1$d 页</string>
+    <string name="yj_sync_failed">书架读取失败，请检查网络和账号权限</string>
+    <string name="yj_sync_media">媒体库读取失败，保留原有分类</string>
+    <string name="yj_sync_item">同步作品 %1$d/%2$d</string>
+    <string name="yj_sync_incomplete">章节列表不完整，保留本地记录</string>
+    <string name="yj_sync_partial">部分章节获取失败，请重试</string>
+    <string name="yj_titles">%1$d 部作品 · Komga</string>
+    <string name="yj_sync_start">正在同步书架</string>
+    <string name="yj_sync_done">同步完成 · %1$d 部作品</string>
+    <string name="yj_sync_invalid">书架数据不完整，仍显示本地记录</string>
+    <string name="yj_book_chapter">第%1$d章</string>
 </resources>

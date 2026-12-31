@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.i18n.MR
@@ -44,15 +45,18 @@ fun HistoryDeleteDialog(
         },
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            TextButton(onClick = {
-                onDelete(removeEverything)
-                onDismissRequest()
-            }) {
+            GlassAction(
+                primary = true,
+                onClick = {
+                    onDelete(removeEverything)
+                    onDismissRequest()
+                },
+            ) {
                 Text(text = stringResource(MR.strings.action_remove))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },
@@ -73,15 +77,18 @@ fun HistoryDeleteAllDialog(
         },
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            TextButton(onClick = {
-                onDelete()
-                onDismissRequest()
-            }) {
+            GlassAction(
+                primary = true,
+                onClick = {
+                    onDelete()
+                    onDismissRequest()
+                },
+            ) {
                 Text(text = stringResource(MR.strings.action_ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },

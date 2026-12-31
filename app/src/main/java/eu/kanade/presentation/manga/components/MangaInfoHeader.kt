@@ -137,33 +137,35 @@ fun MangaInfoBox(
     Box(modifier = modifier) {
         // Backdrop
         val glassTokens = LocalGlassTokens.current
-        val backdropGradientColors = listOf(
-            Color.Transparent,
-            glassTokens.background.copy(alpha = if (glassTokens.isDark) 0.96f else 0.92f),
-        )
-        val backdropModifier = Modifier
-            .matchParentSize()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithCache {
-                val tint = Brush.verticalGradient(colors = backdropGradientColors)
-                // Fade the entire backdrop, not just the tint, to avoid a visible seam.
-                val fadeStart = 0.56f
-                val stops = Array(11) { step ->
-                    val t = step / 10f
-                    val p = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
-                    t to Color.Black.copy(alpha = 1f - p * p * (3f - 2f * p))
-                }
-                val mask = Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
-                onDrawWithContent {
-                    drawContent()
-                    if (size.height > 0f) {
-                        drawRect(brush = tint)
-                        drawRect(brush = mask, blendMode = BlendMode.DstIn)
+        val backdropModifier = remember(glassTokens.background, glassTokens.isDark) {
+            val backdropGradientColors = listOf(
+                Color.Transparent,
+                glassTokens.background.copy(alpha = if (glassTokens.isDark) 0.96f else 0.92f),
+            )
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val tint = Brush.verticalGradient(colors = backdropGradientColors)
+                    // Fade the entire backdrop, not just the tint, to avoid a visible seam.
+                    val fadeStart = 0.56f
+                    val stops = Array(11) { step ->
+                        val t = step / 10f
+                        val p = ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+                        t to Color.Black.copy(alpha = 1f - p * p * (3f - 2f * p))
+                    }
+                    val mask = Brush.verticalGradient(*stops, startY = 0f, endY = size.height)
+                    onDrawWithContent {
+                        drawContent()
+                        if (size.height > 0f) {
+                            drawRect(brush = tint)
+                            drawRect(brush = mask, blendMode = BlendMode.DstIn)
+                        }
                     }
                 }
-            }
-            .blur(22.dp)
-            .alpha(0.45f)
+                .blur(22.dp)
+                .alpha(0.45f)
+        }
 
         // Use warm pixels immediately; only start Coil after confirming a local cache miss.
         val backdrop = rememberBackdropImage(manga)

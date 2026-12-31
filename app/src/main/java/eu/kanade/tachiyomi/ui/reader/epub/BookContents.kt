@@ -32,11 +32,82 @@ internal fun Publication.contentsLinks(): List<Link> {
     return flatten(tableOfContents).ifEmpty { readingOrder }
 }
 
+internal fun sectionIndex(
+    entries: List<Pair<String, String>>,
+    path: String?,
+    key: (String) -> String = ::resourceKey,
+): Int {
+    if (path == null) return -1
+    val exact = entries.indexOfFirst { it.second == path }
+    if (exact >= 0) return exact
+    val resource = key(path)
+    val fragment = path.substringAfter('#', "")
+    val matches = entries.indices.filter { key(entries[it].second) == resource }
+    if (fragment.isNotEmpty()) {
+        matches.singleOrNull { entries[it].second.substringAfter('#', "") == fragment }?.let { return it }
+    }
+    return matches.singleOrNull() ?: -1
+}
+
+internal fun sectionLabel(number: String, title: String): String {
+    val text = title.trim().replace(Regex("\\s+"), " ")
+    val prefix = Regex("^(第\\s*[0-9０-９一二三四五六七八九十百千万零〇两]+\\s*章|chapter\\s+\\d+\\b)", RegexOption.IGNORE_CASE)
+    if (prefix.containsMatchIn(text)) return text
+    return "$number $text".trim()
+}
+
+internal class DetailContents(val chapterId: Long) {
+    var entries by mutableStateOf<List<Pair<String, String>>?>(null)
+    var progress by mutableStateOf<BookProgress?>(null)
+    var active by mutableStateOf<String?>(null)
+    var retry by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+internal val LocalDetailContents = androidx.compose.runtime.compositionLocalOf<DetailContents?> { null }
+
+@Composable
+internal fun ProvideBookContents(chapter: Chapter?, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val shared = if (chapter != null && isKomgaEpub(chapter.url)) {
+        val data = remember(chapter.id, chapter.url) { DetailContents(chapter.id) }
+        LaunchedEffect(data, data.retry) {
+            data.entries = null
+            data.entries = optional {
+                withContext(Dispatchers.IO) {
+                    val book = context.appGraph.epubLibrary.open(chapter.mangaId, chapter.id) {}
+                    try {
+                        val links = book.publication.contentsLinks().map { it.title.orEmpty() to it.url().toString() }
+                        withContext(Dispatchers.Main.immediate) { data.progress = book.progress }
+                        links
+                    } finally {
+                        book.publication.close()
+                    }
+                }
+            }.orEmpty()
+        }
+        androidx.lifecycle.compose.LifecycleResumeEffect(data, data.progress) {
+            data.active = data.progress?.currentSection()
+            onPauseOrDispose { }
+        }
+        data
+    } else {
+        null
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalDetailContents provides shared, content = content)
+}
+
+private fun BookProgress.currentSection(): String? {
+    val resource = local()?.href?.toString() ?: return null
+    return lastSection()?.takeIf { resourceKey(it) == resourceKey(resource) } ?: resource
+}
+
 @Composable
 internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
     if (!isKomgaEpub(chapter.url)) return
     val context = LocalContext.current
-    var location by remember(chapter.id) { mutableStateOf<BookProgress?>(null) }
+    val shared = LocalDetailContents.current?.takeIf { it.chapterId == chapter.id }
+    var ownLocation by remember(chapter.id) { mutableStateOf<BookProgress?>(null) }
+    val location = shared?.progress ?: ownLocation
     var activeHref by remember(chapter.id) { mutableStateOf<String?>(null) }
     var visited by remember(chapter.id) { mutableStateOf(emptySet<String>()) }
     androidx.lifecycle.compose.LifecycleResumeEffect(location) {
@@ -49,14 +120,14 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
     var expanded by remember(chapter.id) { mutableStateOf(single) }
     var entries by remember(chapter.id) { mutableStateOf<List<Pair<String, String>>?>(null) }
     var limit by remember(chapter.id) { mutableStateOf(30) }
-    LaunchedEffect(chapter.id, expanded) {
-        if (!expanded || !entries.isNullOrEmpty()) return@LaunchedEffect
+    LaunchedEffect(chapter.id, expanded, shared) {
+        if (shared != null || !expanded || !entries.isNullOrEmpty()) return@LaunchedEffect
         entries = null
         entries = optional {
             withContext(Dispatchers.IO) {
                 val opened = context.appGraph.epubLibrary.open(mangaId, chapter.id) {}
                 try {
-                    withContext(Dispatchers.Main.immediate) { location = opened.progress }
+                    withContext(Dispatchers.Main.immediate) { ownLocation = opened.progress }
                     opened.publication.contentsLinks().mapIndexed { index, link ->
                         (link.title ?: "第 ${index + 1} 节") to link.url().toString()
                     }
@@ -68,7 +139,7 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
     }
     GlassSurface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.fillMaxWidth()) {
-            val list = entries
+            val list = if (shared != null) shared.entries else entries
             val title = if (single) "书内目录" else chapter.name + " · 目录"
             val suffix = when {
                 !expanded -> "展开"
@@ -78,23 +149,16 @@ internal fun BookContents(mangaId: Long, chapter: Chapter, single: Boolean) {
             }
             Text(
                 "$title  ·  $suffix",
-                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp),
+                Modifier.fillMaxWidth().clickable {
+                    if (shared != null && expanded && list?.isEmpty() == true) shared.retry++ else expanded = !expanded
+                }.padding(16.dp),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
             if (expanded && list != null) {
-                val active =
-                    activeHref?.let { path ->
-                        val exact = list.indexOfFirst { it.second == path }
-                        if (exact >= 0) {
-                            exact
-                        } else {
-                            list.indices.singleOrNull {
-                                resourceKey(list[it].second) == resourceKey(path)
-                            }
-                        }
-                    } ?: -1
-                list.take(limit).forEachIndexed { index, (name, href) ->
+                val active = remember(list, activeHref) { sectionIndex(list, activeHref) }
+                list.take(limit).forEachIndexed { index, (titleText, href) ->
+                    val name = titleText.ifBlank { "第 ${index + 1} 节" }
                     Text(
                         when {
                             index == active -> "正在读 · $name"

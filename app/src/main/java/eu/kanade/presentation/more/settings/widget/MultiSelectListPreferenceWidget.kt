@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.DialogProperties
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
@@ -67,7 +68,9 @@ fun <T> MultiSelectListPreferenceWidget(
                 usePlatformDefaultWidth = true,
             ),
             confirmButton = {
-                TextButton(
+                GlassAction(
+                    primary = true,
+
                     onClick = {
                         onValuesChange(selected.toMutableSet())
                         isDialogShown = false
@@ -77,7 +80,7 @@ fun <T> MultiSelectListPreferenceWidget(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { isDialogShown = false }) {
+                GlassAction(onClick = { isDialogShown = false }) {
                     Text(text = stringResource(MR.strings.action_cancel))
                 }
             },

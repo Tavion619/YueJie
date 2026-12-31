@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
@@ -121,12 +122,14 @@ fun <T> TriStateListDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },
         confirmButton = {
-            TextButton(
+            GlassAction(
+                primary = true,
+
                 onClick = {
                     val included = items.mapIndexedNotNull { index, category ->
                         if (selected[index] == State.CHECKED) category else null

@@ -16,8 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
+import eu.kanade.presentation.glass.glassInput
+import eu.kanade.presentation.glass.glassInputColors
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Cancel
@@ -66,14 +70,18 @@ fun EditTextPreferenceWidget(
                     },
                     isError = textFieldValue.text.isBlank(),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassInput(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = glassInputColors(),
                 )
             },
             properties = DialogProperties(
                 usePlatformDefaultWidth = true,
             ),
             confirmButton = {
-                TextButton(
+                GlassAction(
+                    primary = true,
+
                     enabled = textFieldValue.text != value && textFieldValue.text.isNotBlank(),
                     onClick = {
                         scope.launch {
@@ -87,7 +95,7 @@ fun EditTextPreferenceWidget(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissRequest) {
+                GlassAction(onClick = onDismissRequest) {
                     Text(text = stringResource(MR.strings.action_cancel))
                 }
             },

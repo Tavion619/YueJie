@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
@@ -57,6 +58,9 @@ import tachiyomi.core.common.preference.toggle
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.glass.GlassThumb
+import tachiyomi.presentation.core.glass.glassSkin
+import tachiyomi.presentation.core.glass.glassSliderColors
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.collectAsState
@@ -153,6 +157,10 @@ fun CheckboxItem(label: String, checked: Boolean, onClick: () -> Unit) {
             Checkbox(
                 checked = checked,
                 onCheckedChange = null,
+                modifier = Modifier.glassSkin(
+                    androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    selected = checked,
+                ),
             )
         },
         onClick = onClick,
@@ -167,6 +175,7 @@ fun RadioItem(label: String, selected: Boolean, onClick: () -> Unit) {
             RadioButton(
                 selected = selected,
                 onClick = null,
+                modifier = Modifier.glassSkin(CircleShape, selected = selected),
             )
         },
         onClick = onClick,
@@ -241,7 +250,8 @@ fun BaseSliderItem(
             Pill(
                 text = valueString,
                 style = MaterialTheme.typography.bodyMedium,
-                color = pillColor,
+                modifier = Modifier.glassSkin(androidx.compose.foundation.shape.CircleShape),
+                color = pillColor.copy(alpha = 0.24f),
             )
         }
         Slider(
@@ -253,6 +263,8 @@ fun BaseSliderItem(
             },
             valueRange = valueRange,
             steps = steps,
+            colors = glassSliderColors(),
+            thumb = { GlassThumb() },
         )
     }
 }

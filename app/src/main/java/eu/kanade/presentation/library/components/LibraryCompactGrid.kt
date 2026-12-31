@@ -56,6 +56,7 @@ internal fun LibraryCompactGrid(
                 produceState<String?>(null, owner, manga.lastUpdate, libraryItem.libraryManga.totalChapters) {
                     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         progress.value = null
+                        kotlinx.coroutines.delay(220L)
                         value = library.shelfLabel(manga.id, manga.source, { progress.value = it }) { value = ebook }
                     }
                 }.value

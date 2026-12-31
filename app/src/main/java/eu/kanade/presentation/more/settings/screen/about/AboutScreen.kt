@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +25,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.glass.GlassAction
+import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
@@ -77,16 +80,22 @@ object AboutScreen : Screen() {
         val uriHandler = LocalUriHandler.current
         var privacy by remember { mutableStateOf(false) }
         if (privacy) {
-            androidx.compose.material3.AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { privacy = false },
                 title = { androidx.compose.material3.Text(controlText(AppR.string.yj_about_0)) },
                 text = {
                     androidx.compose.material3.Text(
                         controlText(AppR.string.yj_privacy),
+                        modifier = androidx.compose.ui.Modifier.verticalScroll(
+                            androidx.compose.foundation.rememberScrollState(),
+                        ),
                     )
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = { privacy = false }) {
+                    GlassAction(
+                        primary = true,
+                        onClick = { privacy = false },
+                    ) {
                         androidx.compose.material3.Text(controlText(AppR.string.yj_about_1))
                     }
                 },

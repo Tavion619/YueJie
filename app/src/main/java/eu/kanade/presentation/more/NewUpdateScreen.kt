@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
@@ -50,12 +51,14 @@ fun NewUpdateScreen(
             title = { Text(text = stringResource(MR.strings.update_check_skip_title, versionName)) },
             text = { Text(text = stringResource(MR.strings.update_check_skip_message)) },
             dismissButton = {
-                TextButton(onClick = dismiss) {
+                GlassAction(onClick = dismiss) {
                     Text(text = stringResource(MR.strings.action_cancel))
                 }
             },
             confirmButton = {
-                TextButton(
+                GlassAction(
+                    primary = true,
+
                     onClick = {
                         dismiss()
                         onSkipUpdate()
@@ -85,7 +88,7 @@ fun NewUpdateScreen(
         rejectText = stringResource(MR.strings.action_not_now),
         onRejectClick = onRejectUpdate,
         rejectAction = {
-            OutlinedButton(onClick = { showSkipDialog = true }) {
+            GlassAction(onClick = { showSkipDialog = true }) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.UpdateDisabled,
                     contentDescription = stringResource(MR.strings.update_check_skip),
@@ -103,7 +106,7 @@ fun NewUpdateScreen(
                 flavour = remember { GFMFlavourDescriptor() },
             )
 
-            TextButton(
+            GlassAction(
                 onClick = onOpenInBrowser,
                 modifier = Modifier.padding(top = MaterialTheme.padding.small),
             ) {

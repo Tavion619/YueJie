@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -37,6 +38,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.glass.GlassChip
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
@@ -61,12 +63,14 @@ import kotlinx.coroutines.launch
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
+import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.glass.glassSkin
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -286,7 +290,8 @@ data object LibraryTab : Tab {
 
         // The tab pages stay composed while another tab is selected (pager-style slide), so only
         // intercept back presses while the Library tab is actually the current one.
-        val isCurrentTab = LocalTabNavigator.current.current == this
+        val isCurrentTab =
+            LocalTabNavigator.current.current == this && navigator.lastItem == HomeScreen
         BackHandler(enabled = isCurrentTab && (state.selectionMode || state.searchQuery != null)) {
             when {
                 state.selectionMode -> viewModel.clearSelection()
@@ -325,7 +330,9 @@ data object LibraryTab : Tab {
 private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewModel) {
     val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     val mode = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val message by viewModel.syncMessage.collectAsStateWithLifecycle()
+    val manualMessage by viewModel.syncMessage.collectAsStateWithLifecycle()
+    val startupWarning by viewModel.startupWarning.collectAsStateWithLifecycle()
+    val message = manualMessage.ifBlank { startupWarning }
     val tabs = data.mediaTabs
     val choice = ShelfChoice.from(data.shelfMode)
     val labels = listOf(
@@ -369,21 +376,26 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
             if (overflow) {
                 androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd)) {
                     val description = controlText(AppR.string.yj_media_picker, selected + 1, tabs.size)
-                    androidx.compose.material3.IconButton(onClick = { libraries.value = true }) {
-                        androidx.compose.material3.Text(
-                            "⌄",
-                            Modifier.clearAndSetSemantics { contentDescription = description },
-                        )
-                    }
-                    androidx.compose.material3.DropdownMenu(
+                    eu.kanade.presentation.glass.GlassIconButton(
+                        icon = MaterialSymbols.Rounded.KeyboardArrowRight,
+                        contentDescription = description,
+                        modifier = Modifier.rotate(90f),
+                        active = libraries.value,
+                        onClick = { libraries.value = true },
+                    )
+                    DropdownMenu(
+                        offset = androidx.compose.ui.unit.DpOffset.Zero,
+
                         expanded = libraries.value,
                         onDismissRequest = { libraries.value = false },
                     ) {
                         tabs.forEachIndexed { index, tab ->
                             androidx.compose.material3.DropdownMenuItem(
+                                modifier = Modifier.semantics { this.selected = index == selected }.then(
+                                    if (index == selected) Modifier.glassSkin(selected = true) else Modifier,
+                                ),
                                 text = { androidx.compose.material3.Text("${tab.name}  ${tab.count}") },
-                                modifier = Modifier.semantics { this.selected = index == selected },
-                                trailingIcon = { if (index == selected) androidx.compose.material3.Text("✓") },
+
                                 onClick = {
                                     libraries.value = false
                                     viewModel.selectMedia(tab.id)
@@ -400,34 +412,40 @@ private fun MediaBar(data: LibraryViewModel.LibraryData, viewModel: LibraryViewM
             GlassChip(controlText(AppR.string.yj_sort) + suffix, selected = mode.value || count > 0) {
                 mode.value = true
             }
-            androidx.compose.material3.DropdownMenu(expanded = mode.value, onDismissRequest = { mode.value = false }) {
+            DropdownMenu(
+                offset = androidx.compose.ui.unit.DpOffset.Zero,
+                expanded = mode.value,
+                onDismissRequest = { mode.value = false },
+            ) {
                 labels.forEachIndexed { index, label ->
                     androidx.compose.material3.DropdownMenuItem(
+                        modifier = Modifier.semantics { this.selected = choice.selected(index) }.then(
+                            if (choice.selected(index)) Modifier.glassSkin(selected = true) else Modifier,
+                        ),
                         text = {
                             androidx.compose.material3.Text(label)
                         },
-                        trailingIcon = {
-                            if (choice.selected(index)) androidx.compose.material3.Text("✓")
-                        },
+
                         onClick = {
                             data.selectedMedia?.let { viewModel.shelfMode(it, index) }
                         },
                     )
                 }
                 androidx.compose.material3.DropdownMenuItem(
+                    modifier = Modifier.semantics { this.selected = data.showBars }.then(
+                        if (data.showBars) Modifier.glassSkin(selected = true) else Modifier,
+                    ),
                     text = {
                         androidx.compose.material3.Text(controlText(AppR.string.yj_bars))
                     },
-                    trailingIcon = {
-                        if (data.showBars) androidx.compose.material3.Text("✓")
-                    },
+
                     onClick = { viewModel.toggleBars() },
                 )
             }
         }
     }
     val retry by viewModel.syncFailed.collectAsStateWithLifecycle()
-    if (retry) {
+    if (retry || startupWarning.isNotBlank()) {
         GlassChip(controlText(AppR.string.yj_retry)) {
             viewModel.refreshMedia(retry = true)
         }

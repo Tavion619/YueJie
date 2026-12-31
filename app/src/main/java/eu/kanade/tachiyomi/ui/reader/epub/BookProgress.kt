@@ -22,6 +22,8 @@ import java.time.Instant
 import java.util.UUID
 import eu.kanade.tachiyomi.R as AppR
 
+internal fun nextProgressTime(now: Long, previous: Long) = maxOf(now, previous + 1L)
+
 internal fun resourceKey(path: String) = Uri.decode(
     path.substringBefore('#').substringBefore('?').substringAfter("/resource/").trimStart('/'),
 )
@@ -190,7 +192,7 @@ internal class BookProgress(
         if (privateMode) return
         val text = locator.toJSON().toString()
         if (!force && text == prefs.getString(key, null)) return
-        val now = System.currentTimeMillis()
+        val now = nextProgressTime(System.currentTimeMillis(), prefs.getLong("$key.time", 0))
         prefs.edit().putString(key, text).putLong("$key.time", now).putBoolean("$key.pending", network != null).apply()
         if (conflict.value != null) return
         status.value =
@@ -259,7 +261,13 @@ internal class BookProgress(
                     prefs.edit().putString(revisionKey, timestamp).apply()
                     true
                 }
-                if (success != false && time == prefs.getLong("$key.time", 0)) {
+                // Serialize the final compare-and-clear with save() on the main thread.
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    if (success == false || !currentAccount() || conflict.value != null ||
+                        time != prefs.getLong("$key.time", 0)
+                    ) {
+                        return@withContext
+                    }
                     if (success == true) prefs.edit().remove("$key.pending").apply()
                     status.value =
                         if (success ==

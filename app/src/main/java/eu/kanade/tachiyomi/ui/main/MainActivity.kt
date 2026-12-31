@@ -247,7 +247,7 @@ class MainActivity : BaseActivity() {
                         // Set start screen
                         handleIntentAction(intent, navigator)
                         // Import the Komga server library directly into the local shelf
-                        lifecycleScope.launch(Dispatchers.IO) { komgaLibrarySync.sync() }
+                        lifecycleScope.launch(Dispatchers.IO) { komgaLibrarySync.syncOnLaunch() }
                     }
                 }
 

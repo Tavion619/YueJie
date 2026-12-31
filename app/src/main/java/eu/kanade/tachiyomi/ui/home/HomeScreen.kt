@@ -41,6 +41,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 
+internal val DockClearance: androidx.compose.ui.unit.Dp
+    @Composable get() {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        return 78.dp + 12.dp * (scale - 1f).coerceIn(0f, 1f)
+    }
+
 object HomeScreen : Screen() {
 
     private val librarySearchEvent = Channel<String>()
@@ -93,10 +99,7 @@ object HomeScreen : Screen() {
                     )
                 }
 
-                // All three tabs stay composed side by side like pager pages, so switching never
-                // rebuilds a lazy list or reloads covers (no empty/skeleton placeholder flash) and
-                // the pages can slide past each other as complete, opaque-content films over the
-                // shared aurora background. No alpha is animated anywhere.
+                // Only mount tabs needed by the slide. Keep visited tabs warm within Home.
                 val currentTab = tabNavigator.current
                 val currentIndex = TABS.indexOf(currentTab).coerceAtLeast(0)
                 val tabPosition = remember { Animatable(currentIndex.toFloat()) }
@@ -111,17 +114,19 @@ object HomeScreen : Screen() {
                         )
                     }
                 }
-                // All three tabs stay composed and drawn continuously: toggling off-screen
-                // drawing forces Haze to rebuild its blurred layers at every slide start,
-                // which is far more expensive than keeping the off-screen RenderNodes warm.
+                val mounted = remember { androidx.compose.runtime.mutableStateOf(currentIndex..currentIndex) }
+                val visibleRange = minOf(mounted.value.first, currentIndex)..maxOf(mounted.value.last, currentIndex)
+                androidx.compose.runtime.SideEffect { mounted.value = visibleRange }
+                eu.kanade.tachiyomi.ui.base.activity.MotionHint(tabPosition.isRunning)
+                val showDock by remember { androidx.compose.runtime.derivedStateOf { visibility > 0.01f } }
                 Box(Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = 86.dp)
                             .clipToBounds(),
                     ) {
                         TABS.forEachIndexed { index, tab ->
+                            if (index !in visibleRange) return@forEachIndexed
                             key(tab) {
                                 Box(
                                     modifier = Modifier
@@ -138,7 +143,7 @@ object HomeScreen : Screen() {
                         }
                     }
 
-                    if (visibility > 0.01f) {
+                    if (showDock) {
                         // Animate only the dock's own bounds instead of a full-screen layer.
                         GlassDock(
                             items = dockItems,
@@ -163,7 +168,10 @@ object HomeScreen : Screen() {
 
             val goToLibraryTab = { tabNavigator.current = LibraryTab }
 
-            BackHandler(enabled = tabNavigator.current != LibraryTab, onBack = goToLibraryTab)
+            BackHandler(
+                enabled = navigator.lastItem == HomeScreen && tabNavigator.current != LibraryTab,
+                onBack = goToLibraryTab,
+            )
 
             LaunchedEffect(Unit) {
                 launch {

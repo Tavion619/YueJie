@@ -116,4 +116,16 @@
     <string name="yj_bookmark_title">Bookmark</string>
     <string name="yj_mark_filter">Search bookmarks and notes</string>
     <string name="yj_mark_hint">Touch and hold text to copy, highlight or add a note.</string>
+    <string name="yj_section_number">Section %1$d</string>
+    <string name="yj_sync_page">Reading shelf · page %1$d</string>
+    <string name="yj_sync_failed">Could not load the shelf. Check the connection and account permissions.</string>
+    <string name="yj_sync_media">Could not refresh libraries. Previous categories retained.</string>
+    <string name="yj_sync_item">Syncing titles %1$d/%2$d</string>
+    <string name="yj_sync_incomplete">Incomplete chapter list. Local records retained.</string>
+    <string name="yj_sync_partial">Some chapters could not be loaded. Please retry.</string>
+    <string name="yj_titles">Titles: %1$d · Komga</string>
+    <string name="yj_sync_start">Syncing library…</string>
+    <string name="yj_sync_done">Sync complete · Titles: %1$d</string>
+    <string name="yj_sync_invalid">Incomplete shelf response. Showing saved books.</string>
+    <string name="yj_book_chapter">Chapter %1$d</string>
 </resources>

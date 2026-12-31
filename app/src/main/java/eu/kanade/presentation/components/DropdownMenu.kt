@@ -20,12 +20,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
-import eu.kanade.presentation.glass.LocalGlassTokens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.RadioButtonChecked
 import mihon.icons.materialsymbols.rounded.RadioButtonUnchecked
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.glass.glassSkin
 import tachiyomi.presentation.core.i18n.stringResource
 import androidx.compose.material3.DropdownMenu as ComposeDropdownMenu
 
@@ -43,23 +43,18 @@ fun DropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val tokens = LocalGlassTokens.current
     val shape = remember { ContinuousRoundedCornerShape(20.dp) }
     ComposeDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.sizeIn(minWidth = 196.dp, maxWidth = 196.dp),
+        modifier = modifier.sizeIn(minWidth = 196.dp, maxWidth = 288.dp).glassSkin(shape, floating = true),
         offset = offset,
         scrollState = scrollState,
         properties = properties,
         shape = shape,
-        containerColor = if (tokens.isDark) Color(0xFF141C2C) else Color(0xFFF3F6FC),
+        containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
-        border = BorderStroke(
-            1.dp,
-            if (tokens.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f),
-        ),
+        shadowElevation = 7.dp,
         content = content,
     )
 }

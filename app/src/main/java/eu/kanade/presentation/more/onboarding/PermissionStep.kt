@@ -34,6 +34,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import eu.kanade.presentation.glass.GlassAction
+import eu.kanade.presentation.glass.GlassSwitch
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import eu.kanade.tachiyomi.util.system.telemetryIncluded
@@ -169,7 +171,7 @@ internal class PermissionStep : OnboardingStep {
         ListItem(
             modifier = modifier,
             trailingContent = {
-                OutlinedButton(
+                GlassAction(
                     enabled = !granted,
                     onClick = onButtonClick,
                 ) {
@@ -201,7 +203,7 @@ internal class PermissionStep : OnboardingStep {
         ListItem(
             modifier = modifier,
             trailingContent = {
-                Switch(
+                GlassSwitch(
                     checked = granted,
                     onCheckedChange = onToggleChange,
                 )

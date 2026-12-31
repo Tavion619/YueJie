@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,10 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.hippo.unifile.UniFile
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
@@ -70,6 +73,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
+import tachiyomi.presentation.core.glass.glassSkin
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -420,6 +424,10 @@ object SettingsDataScreen : SearchableSettings {
                                     artistSelected = false
                                 }
                             },
+                            modifier = Modifier.glassSkin(
+                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                selected = titleSelected,
+                            ),
                         )
                         Text(text = stringResource(MR.strings.title))
                     }
@@ -429,6 +437,10 @@ object SettingsDataScreen : SearchableSettings {
                             checked = authorSelected,
                             onCheckedChange = { authorSelected = it },
                             enabled = titleSelected,
+                            modifier = Modifier.glassSkin(
+                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                selected = authorSelected,
+                            ),
                         )
                         Text(text = stringResource(MR.strings.author))
                     }
@@ -438,13 +450,19 @@ object SettingsDataScreen : SearchableSettings {
                             checked = artistSelected,
                             onCheckedChange = { artistSelected = it },
                             enabled = titleSelected,
+                            modifier = Modifier.glassSkin(
+                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                selected = artistSelected,
+                            ),
                         )
                         Text(text = stringResource(MR.strings.artist))
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                GlassAction(
+                    primary = true,
+
                     onClick = {
                         onConfirm(
                             ExportOptions(
@@ -460,7 +478,7 @@ object SettingsDataScreen : SearchableSettings {
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissRequest) {
+                GlassAction(onClick = onDismissRequest) {
                     Text(text = stringResource(MR.strings.action_cancel))
                 }
             },

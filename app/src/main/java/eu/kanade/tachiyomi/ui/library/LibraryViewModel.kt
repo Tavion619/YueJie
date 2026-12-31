@@ -83,6 +83,7 @@ import kotlin.time.Duration.Companion.seconds
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class LibraryViewModel(
+    private val syncContext: android.content.Context,
     private val mediaStore: eu.kanade.tachiyomi.source.komga.KomgaServerStore,
     private val shelfSync: eu.kanade.tachiyomi.source.komga.KomgaLibrarySync,
     @AppCoroutineScope private val appScope: CoroutineScope,
@@ -110,6 +111,7 @@ class LibraryViewModel(
     private val searchQuery = MutableStateFlow<String?>(null)
     private val mediaChoice = MutableStateFlow(mediaStore.lastMedia.get())
     private val modeRevision = MutableStateFlow(0)
+    val startupWarning = shelfSync.startupWarning
     val syncFailed = MutableStateFlow(false)
     val syncMessage = MutableStateFlow("")
     private var syncing: kotlinx.coroutines.Job? = null
@@ -132,12 +134,12 @@ class LibraryViewModel(
         syncing = viewModelScope.launch {
             val warnings = mutableListOf<String>()
             try {
-                syncMessage.value = "正在同步书架"
+                syncMessage.value = syncContext.getString(eu.kanade.tachiyomi.R.string.yj_sync_start)
                 syncFailed.value = false
                 val count = shelfSync.sync(force = retry, onWarning = { warnings.add(it) }) { syncMessage.value = it }
                 syncFailed.value = warnings.isNotEmpty()
                 syncMessage.value = if (warnings.isEmpty()) {
-                    "同步完成 · $count 部作品"
+                    syncContext.getString(eu.kanade.tachiyomi.R.string.yj_sync_done, count)
                 } else {
                     warnings.groupingBy { it }.eachCount().entries.joinToString("；") { "${it.key} ×${it.value}" }
                 }
@@ -145,7 +147,7 @@ class LibraryViewModel(
                 throw e
             } catch (_: Exception) {
                 syncFailed.value = true
-                syncMessage.value = "同步失败，请检查网络和服务器配置"
+                syncMessage.value = syncContext.getString(eu.kanade.tachiyomi.R.string.yj_sync_failed)
             }
             if (syncFailed.value) return@launch
             kotlinx.coroutines.delay(3500)

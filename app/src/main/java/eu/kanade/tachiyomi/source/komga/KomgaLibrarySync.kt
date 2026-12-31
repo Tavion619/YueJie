@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.manga.interactor.UpdateManga
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,7 @@ import kotlin.time.Clock
 @Inject
 @SingleIn(AppScope::class)
 class KomgaLibrarySync(
+    private val context: android.content.Context,
     private val store: KomgaServerStore,
     private val networkToLocalManga: NetworkToLocalManga,
     private val updateManga: UpdateManga,
@@ -44,6 +46,17 @@ class KomgaLibrarySync(
 ) {
 
     private val mutex = Mutex()
+    val startupWarning = kotlinx.coroutines.flow.MutableStateFlow("")
+
+    suspend fun syncOnLaunch() {
+        try {
+            sync(onWarning = { startupWarning.value = it })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            startupWarning.value = context.getString(R.string.yj_sync_failed)
+        }
+    }
 
     /**
      * @param force re-check series that were previously found unreadable (used by the manual
@@ -55,24 +68,27 @@ class KomgaLibrarySync(
         report: (String) -> Unit = {},
     ): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
+            startupWarning.value = ""
             var imported = 0
             val servers = store.getServers()
             servers.forEach { server ->
                 val source = KomgaSource(server)
                 val remoteSeries = mutableListOf<SManga>()
-                val memberships = mutableMapOf<String, String>()
+                val snapshot = ShelfSnapshot()
+                val memberships = snapshot.memberships
                 var page = 1
                 try {
                     while (true) {
-                        report("读取书架 · 第 $page 页")
-                        val result = source.shelfPage(page, memberships)
+                        report(context.getString(R.string.yj_sync_page, page))
+                        val result = source.shelfPage(page, snapshot)
                         remoteSeries.addAll(result.mangas)
                         if (!result.hasNextPage) break
                         page++
                     }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
-                    (onWarning ?: report)("书架读取失败，请检查网络和账号权限")
+                    val error = if (e is IllegalArgumentException) R.string.yj_sync_invalid else R.string.yj_sync_failed
+                    (onWarning ?: report)(context.getString(error))
                     // A failed listing must never wipe the shelf.
                     logcat(LogPriority.WARN, e) { "Failed to fetch Komga library for ${server.displayName}" }
                     return@forEach
@@ -84,7 +100,7 @@ class KomgaLibrarySync(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    (onWarning ?: report)("媒体库读取失败，保留原有分类")
+                    (onWarning ?: report)(context.getString(R.string.yj_sync_media))
                     logcat(LogPriority.WARN) { "Komga media libraries unavailable" }
                     store.saveMedia(server, null, memberships)
                 }
@@ -116,9 +132,10 @@ class KomgaLibrarySync(
                 // Phase 2: fill in details and chapters for series that have none yet.
                 locals.forEachIndexed { index, local ->
                     try {
-                        report("同步作品 ${index + 1}/${locals.size}")
                         val existing = getChaptersByMangaId.await(local.id)
-                        if (!force && existing.isNotEmpty()) return@forEachIndexed
+                        val count = snapshot.counts[normalizeUrl(local.url)] ?: 0
+                        if (!force && existing.isNotEmpty() && count <= existing.size) return@forEachIndexed
+                        report(context.getString(R.string.yj_sync_item, index + 1, locals.size))
                         val update = source.getMangaUpdate(
                             readable[index],
                             emptyList(),
@@ -129,7 +146,7 @@ class KomgaLibrarySync(
                         if (existing.isNotEmpty()) {
                             val urls = update.chapters.map { it.url }.toSet()
                             if (!existing.all { it.url in urls }) {
-                                (onWarning ?: report)("章节列表不完整，同步失败，保留本地记录")
+                                (onWarning ?: report)(context.getString(R.string.yj_sync_incomplete))
                             } else if (urls.size > existing.size || update.chapters.any { isKomgaEpub(it.url) }) {
                                 syncChaptersWithSource.await(update.chapters, local, source)
                             }
@@ -149,7 +166,7 @@ class KomgaLibrarySync(
                         syncChaptersWithSource.await(update.chapters, refreshed, source)
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        (onWarning ?: report)("部分章节获取失败，请重试")
+                        (onWarning ?: report)(context.getString(R.string.yj_sync_partial))
                         logcat(LogPriority.WARN, e) { "Failed to load chapters for ${local.title}" }
                     }
                 }

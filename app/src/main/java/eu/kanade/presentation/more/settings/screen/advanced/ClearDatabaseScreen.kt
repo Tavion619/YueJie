@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.glass.GlassSwitch
 import eu.kanade.presentation.util.Screen
@@ -62,6 +64,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.glass.glassSkin
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -116,7 +119,9 @@ class ClearDatabaseScreen : Screen() {
                         },
                         onDismissRequest = viewModel::hideConfirmation,
                         confirmButton = {
-                            TextButton(
+                            GlassAction(
+                                primary = true,
+
                                 onClick = {
                                     scope.launch(Dispatchers.Main) {
                                         viewModel.removeMangaBySourceId(keepReadManga)
@@ -130,7 +135,7 @@ class ClearDatabaseScreen : Screen() {
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = viewModel::hideConfirmation) {
+                            GlassAction(onClick = viewModel::hideConfirmation) {
                                 Text(text = stringResource(MR.strings.action_cancel))
                             }
                         },
@@ -221,6 +226,10 @@ class ClearDatabaseScreen : Screen() {
             Checkbox(
                 checked = isSelected,
                 onCheckedChange = { onClickSelect() },
+                modifier = Modifier.glassSkin(
+                    androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    selected = isSelected,
+                ),
             )
         }
     }

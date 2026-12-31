@@ -61,7 +61,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class MangaScreen(
-    private val mangaId: Long,
+    internal val mangaId: Long,
     val fromSource: Boolean = false,
 ) : Screen(), AssistContentScreen {
 
@@ -93,6 +93,7 @@ class MangaScreen(
 
         LaunchedEffect(successState.manga, viewModel.source) {
             if (isHttpSource) {
+                kotlinx.coroutines.delay(250L)
                 try {
                     withContext(Dispatchers.IO) {
                         assistUrl = getMangaUrl(viewModel.manga, viewModel.source)

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
@@ -103,25 +104,25 @@ fun ScanlatorFilterDialog(
         ),
         confirmButton = {
             if (sortedAvailableScanlators.isEmpty()) {
-                TextButton(onClick = onDismissRequest) {
+                GlassAction(onClick = onDismissRequest) {
                     Text(text = stringResource(MR.strings.action_cancel))
                 }
             } else {
                 FlowRow {
                     if (mutableExcludedScanlators.isEmpty()) {
-                        TextButton(onClick = { mutableExcludedScanlators.addAll(availableScanlators) }) {
+                        GlassAction(onClick = { mutableExcludedScanlators.addAll(availableScanlators) }) {
                             Text(text = stringResource(MR.strings.action_select_all))
                         }
                     } else {
-                        TextButton(onClick = mutableExcludedScanlators::clear) {
+                        GlassAction(onClick = mutableExcludedScanlators::clear) {
                             Text(text = stringResource(MR.strings.action_reset))
                         }
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismissRequest) {
+                    GlassAction(onClick = onDismissRequest) {
                         Text(text = stringResource(MR.strings.action_cancel))
                     }
-                    TextButton(
+                    GlassAction(
                         onClick = {
                             onConfirm(mutableExcludedScanlators.toSet())
                             onDismissRequest()

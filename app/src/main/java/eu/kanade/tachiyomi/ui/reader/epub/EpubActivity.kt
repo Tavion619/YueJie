@@ -37,7 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +63,15 @@ import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
+import eu.kanade.presentation.glass.GlassAction
+import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.glass.GlassButton
 import eu.kanade.presentation.glass.GlassChip
 import eu.kanade.presentation.glass.GlassSurface
+import eu.kanade.presentation.glass.glassInput
+import eu.kanade.presentation.glass.glassInputColors
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +97,9 @@ import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.data.ReadError
+import tachiyomi.presentation.core.glass.GlassSlider
+import tachiyomi.presentation.core.glass.GlassThumb
+import tachiyomi.presentation.core.glass.glassSliderColors
 import java.io.File
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource as controlText
@@ -813,17 +821,19 @@ class EpubActivity : BaseActivity() {
             }
             val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
             try {
-                while (book === opened && !failed) {
-                    kotlinx.coroutines.withTimeoutOrNull(15000L) { wake.receive() }
-                    if (book !== opened || failed ||
-                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    ) {
-                        continue
-                    }
-                    if (connectivity.activeNetwork !=
-                        null
-                    ) {
-                        optional { opened.progress.retryPending(opened.publication) }
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (book === opened && !failed) {
+                        kotlinx.coroutines.withTimeoutOrNull(15000L) { wake.receive() }
+                        if (book !== opened || failed ||
+                            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        ) {
+                            continue
+                        }
+                        if (connectivity.activeNetwork !=
+                            null
+                        ) {
+                            optional { opened.progress.retryPending(opened.publication) }
+                        }
                     }
                 }
             } finally {
@@ -846,7 +856,14 @@ class EpubActivity : BaseActivity() {
                         val owner = order.indexOfFirst { it.url() == loc.href }
                         if (owner == index || owner == index + 1) {
                             restoreJob = lifecycleScope.launch {
-                                val controller = strip ?: ChapterStrip(findViewById(frameId)).also { strip = it }
+                                val controller =
+                                    strip
+                                        ?: ChapterStrip(findViewById(frameId)) {
+                                            motion.set(this@EpubActivity, it)
+                                        }.also {
+                                            strip =
+                                                it
+                                        }
                                 repeat(20) {
                                     delay(100)
                                     if (touched || failed || current?.href != loc.href ||
@@ -892,6 +909,7 @@ class EpubActivity : BaseActivity() {
     private var strip: ChapterStrip? = null
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        motion.input()
         lastInput = SystemClock.uptimeMillis()
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             ignoreTap = auto || desk?.selecting == true
@@ -907,7 +925,8 @@ class EpubActivity : BaseActivity() {
             if (panel == 0) clearAnchor()
         }
         if (scroll && panel == 0 && !failed && navigator != null && current != null && desk?.selecting != true) {
-            val controller = strip ?: ChapterStrip(findViewById(frameId)).also { strip = it }
+            val controller =
+                strip ?: ChapterStrip(findViewById(frameId)) { motion.set(this@EpubActivity, it) }.also { strip = it }
             if (controller.touch(event) { super.dispatchTouchEvent(it) }) {
                 tracking = false
                 touched = true
@@ -997,7 +1016,8 @@ class EpubActivity : BaseActivity() {
         }
         LaunchedEffect(auto, panel, failed) {
             if (!auto || panel != 0 || failed || !scroll) return@LaunchedEffect
-            val controller = strip ?: ChapterStrip(findViewById(frameId)).also { strip = it }
+            val controller =
+                strip ?: ChapterStrip(findViewById(frameId)) { motion.set(this@EpubActivity, it) }.also { strip = it }
             controller.pauseMotion()
             var last = androidx.compose.runtime.withFrameNanos { it }
             var fraction = 0f
@@ -1029,29 +1049,42 @@ class EpubActivity : BaseActivity() {
             animationSpec = tween(if (visible) 180 else 150),
             label = "Reader controls",
         )
-        if (panel != 0 || failed || opacity > 0f) {
+        val fading by remember { androidx.compose.runtime.derivedStateOf { opacity > 0f } }
+        if (panel != 0 || failed || fading) {
             Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { panel = 0 })
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
             if (info && panel == 0 && !failed && opened != null && current != null) {
                 var clock by remember { mutableStateOf("") }
                 LaunchedEffect(infoMask) {
-                    while (true) {
-                        val battery = getSystemService(android.os.BatteryManager::class.java)
-                            ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                        clock = buildList {
-                            if (infoMask and 2 !=
+                    if (infoMask and 6 == 0) {
+                        clock = ""
+                        return@LaunchedEffect
+                    }
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        while (true) {
+                            val battery = if (infoMask and 4 ==
                                 0
                             ) {
-                                add(
-                                    android.text.format.DateFormat.getTimeFormat(
-                                        this@EpubActivity,
-                                    ).format(java.util.Date()),
-                                )
+                                null
+                            } else {
+                                getSystemService(android.os.BatteryManager::class.java)
+                                    ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                             }
-                            if (infoMask and 4 != 0 && battery != null && battery in 0..100) add("$battery%")
-                        }.joinToString(" · ")
-                        delay(15000)
+                            clock = buildList {
+                                if (infoMask and 2 !=
+                                    0
+                                ) {
+                                    add(
+                                        android.text.format.DateFormat.getTimeFormat(
+                                            this@EpubActivity,
+                                        ).format(java.util.Date()),
+                                    )
+                                }
+                                if (infoMask and 4 != 0 && battery != null && battery in 0..100) add("$battery%")
+                            }.joinToString(" · ")
+                            delay(60000L - System.currentTimeMillis() % 60000L)
+                        }
                     }
                 }
                 val title = remember(current?.href, activeSection) {
@@ -1119,7 +1152,7 @@ class EpubActivity : BaseActivity() {
                         GlassChip(controlText(AppR.string.yj_back)) { finish() }
                     }
                 }
-            } else if (opened != null && panel != 2 && (visible || opacity > 0f)) {
+            } else if (opened != null && panel != 2 && (visible || fading)) {
                 val tint = lerp(
                     MaterialTheme.colorScheme.surface,
                     androidx.compose.ui.graphics.Color(colors[paper]),
@@ -1393,22 +1426,26 @@ class EpubActivity : BaseActivity() {
                 )
             }
         }
-        Slider(value = value, onValueChange = { target = it }, onValueChangeFinished = {
-            val selected = target
-            target = null
-            if (selected != null) {
-                touched = true
-                seekJob?.cancel()
-                seekJob = lifecycleScope.launch {
-                    optional { opened.publication.locateProgression(selected.toDouble()) }?.let {
-                        clearAnchor()
-                        strip?.reset()
-                        val origin = current
-                        if (navigator?.go(it) == true) returnPoint = origin
+        GlassSlider(
+            value = value,
+            onValueChange = { target = it },
+            onValueChangeFinished = {
+                val selected = target
+                target = null
+                if (selected != null) {
+                    touched = true
+                    seekJob?.cancel()
+                    seekJob = lifecycleScope.launch {
+                        optional { opened.publication.locateProgression(selected.toDouble()) }?.let {
+                            clearAnchor()
+                            strip?.reset()
+                            val origin = current
+                            if (navigator?.go(it) == true) returnPoint = origin
+                        }
                     }
                 }
-            }
-        })
+            },
+        )
     }
 
     @Composable
@@ -1417,11 +1454,10 @@ class EpubActivity : BaseActivity() {
             fun flatten(links: List<Link>): List<Link> = links.flatMap { listOf(it) + flatten(it.children) }
             flatten(opened.publication.tableOfContents).ifEmpty { opened.publication.readingOrder }
         }
-        val matches = entries.indices.filter {
-            resourceKey(entries[it].url().toString()) ==
-                resourceKey(current?.href.toString())
-        }
-        val active = matches.firstOrNull { entries[it].url().toString() == activeSection }
+        val urls = remember(entries) { entries.map { it.url().toString() } }
+        val byResource = remember(urls) { urls.indices.groupBy { resourceKey(urls[it]) } }
+        val matches = byResource[resourceKey(current?.href.toString())].orEmpty()
+        val active = matches.firstOrNull { urls[it] == activeSection }
             ?: matches.singleOrNull() ?: -1
         val visited = remember(opened) { opened.progress.visited() }
         val query = contentsQuery
@@ -1470,8 +1506,16 @@ class EpubActivity : BaseActivity() {
                 ) { Text("×", fontSize = 18.sp) }
             }
         }
-        val filtered = remember(query, entries) {
-            entries.withIndex().filter { it.value.title.orEmpty().contains(query.trim(), true) }
+        val sectionFormat = controlText(AppR.string.yj_section_number)
+        val titles = remember(entries, sectionFormat) {
+            entries.mapIndexed { index, link ->
+                link.title?.takeIf { it.isNotBlank() }
+                    ?: sectionFormat.format(index + 1)
+            }
+        }
+        val filtered = remember(query, titles, entries) {
+            val term = query.trim()
+            entries.withIndex().filter { titles[it.index].contains(term, true) }
         }
         val browsing = rememberLazyListState((active - 2).coerceAtLeast(0))
         val results = rememberLazyListState()
@@ -1489,7 +1533,7 @@ class EpubActivity : BaseActivity() {
             itemsIndexed(filtered) { _, (index, link) ->
                 Text(
                     androidx.compose.ui.text.buildAnnotatedString {
-                        val title = link.title ?: "第 ${index + 1} 节"
+                        val title = titles[index]
                         append(title)
                         val term = query.trim()
                         val start = title.indexOf(term, ignoreCase = true)
@@ -1504,7 +1548,7 @@ class EpubActivity : BaseActivity() {
                             )
                         }
                     },
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = index == active }.clickable {
                         seekJob?.cancel()
                         touched = true
                         clearAnchor()
@@ -1569,19 +1613,35 @@ class EpubActivity : BaseActivity() {
             val front = fg.toIntOrNull(16)?.or(0xff000000.toInt())
             val valid = bg.length == 6 && fg.length == 6 && back != null && front != null &&
                 androidx.core.graphics.ColorUtils.calculateContrast(front, back) >= 4.5
-            androidx.compose.material3.AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { colorPicker = false },
                 title = { Text("自定义纸张") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.OutlinedTextField(bg, {
-                            bg =
-                                it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
-                        }, label = { Text("背景色 · RRGGBB") }, singleLine = true)
-                        androidx.compose.material3.OutlinedTextField(fg, {
-                            fg =
-                                it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
-                        }, label = { Text("文字色 · RRGGBB") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(
+                            bg,
+                            {
+                                bg =
+                                    it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
+                            },
+                            label = { Text("背景色 · RRGGBB") },
+                            singleLine = true,
+                            modifier = androidx.compose.ui.Modifier.glassInput(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            colors = glassInputColors(),
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            fg,
+                            {
+                                fg =
+                                    it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(6)
+                            },
+                            label = { Text("文字色 · RRGGBB") },
+                            singleLine = true,
+                            modifier = androidx.compose.ui.Modifier.glassInput(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            colors = glassInputColors(),
+                        )
                         if (valid) {
                             Text(
                                 "月光落在翻开的书页上。",
@@ -1596,15 +1656,19 @@ class EpubActivity : BaseActivity() {
                     }
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(enabled = valid, onClick = {
-                        colors[6] = back!!
-                        ink = front!!
-                        settings.edit().putInt("customPaper", colors[6]).putInt("customInk", ink).apply()
-                        paper = 6
-                        original = false
-                        colorPicker = false
-                        reflow()
-                    }) { Text("应用") }
+                    GlassAction(
+                        primary = true,
+                        enabled = valid,
+                        onClick = {
+                            colors[6] = back!!
+                            ink = front!!
+                            settings.edit().putInt("customPaper", colors[6]).putInt("customInk", ink).apply()
+                            paper = 6
+                            original = false
+                            colorPicker = false
+                            reflow()
+                        },
+                    ) { Text("应用") }
                 },
                 dismissButton = { GlassChip(controlText(AppR.string.yj_cancel)) { colorPicker = false } },
             )
@@ -1753,7 +1817,7 @@ class EpubActivity : BaseActivity() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(label, color = MaterialTheme.colorScheme.onSurface)
             val steps = if (dpValue) 15 else ((range.endInclusive - range.start) * 20).roundToInt() - 1
-            Slider(
+            GlassSlider(
                 value,
                 change,
                 Modifier.weight(1f),

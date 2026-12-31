@@ -176,6 +176,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         recycler.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    activity.motion.set(this@WebtoonViewer, newState != RecyclerView.SCROLL_STATE_IDLE)
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) saveViewport()
                 }
 
@@ -298,6 +299,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      * Destroys this viewer. Called when leaving the reader or swapping viewers.
      */
     override fun destroy() {
+        activity.motion.set(this, false)
         super.destroy()
         scope.cancel()
     }

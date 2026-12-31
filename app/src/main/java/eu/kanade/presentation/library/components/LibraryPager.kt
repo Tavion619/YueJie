@@ -107,32 +107,33 @@ fun LibraryPager(
         val key = "$slot:$persist"
         val index = remember(key) { if (persist) storage.getInt(slot, 0).coerceIn(0, items.size) else 0 }
         val offset = remember(key) { if (persist) storage.getInt("$slot.y", 0).coerceAtLeast(0) else 0 }
-        val grid = remember(key) { androidx.compose.foundation.lazy.grid.LazyGridState(index, offset) }
-        val list = remember(key) { androidx.compose.foundation.lazy.LazyListState(index, offset) }
+        val isList = displayMode == LibraryDisplayMode.List
+        val grid =
+            remember(key) { if (isList) null else androidx.compose.foundation.lazy.grid.LazyGridState(index, offset) }
+        val list = remember(key) { if (isList) androidx.compose.foundation.lazy.LazyListState(index, offset) else null }
+        eu.kanade.tachiyomi.ui.base.activity.MotionHint(
+            state.isScrollInProgress || grid?.isScrollInProgress == true || list?.isScrollInProgress == true,
+        )
         if (persist) {
             fun save() {
-                val row = if (displayMode == LibraryDisplayMode.List) {
-                    list.firstVisibleItemIndex
-                } else {
-                    grid.firstVisibleItemIndex
-                }
-                val y = if (displayMode == LibraryDisplayMode.List) {
-                    list.firstVisibleItemScrollOffset
-                } else {
-                    grid.firstVisibleItemScrollOffset
-                }
+                val row = list?.firstVisibleItemIndex ?: requireNotNull(grid).firstVisibleItemIndex
+                val y = list?.firstVisibleItemScrollOffset ?: requireNotNull(grid).firstVisibleItemScrollOffset
+                if (storage.getInt(slot, 0) == row && storage.getInt("$slot.y", 0) == y) return
                 storage.edit().putInt(slot, row).putInt("$slot.y", y).apply()
             }
             androidx.lifecycle.compose.LifecycleResumeEffect(key) { onPauseOrDispose { save() } }
             androidx.compose.runtime.LaunchedEffect(key) {
-                androidx.compose.runtime.snapshotFlow { grid.isScrollInProgress || list.isScrollInProgress }
+                androidx.compose.runtime.snapshotFlow {
+                    grid?.isScrollInProgress == true ||
+                        list?.isScrollInProgress == true
+                }
                     .collect { if (!it) save() }
             }
         }
         when (displayMode) {
             LibraryDisplayMode.List -> {
                 LibraryList(
-                    listState = list,
+                    listState = requireNotNull(list),
                     items = items,
                     contentPadding = contentPadding,
                     selection = selection,
@@ -145,7 +146,7 @@ fun LibraryPager(
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
                 LibraryCompactGrid(
-                    gridState = grid,
+                    gridState = requireNotNull(grid),
                     items = items,
                     showTitle = displayMode is LibraryDisplayMode.CompactGrid,
                     columns = columns,
@@ -160,7 +161,7 @@ fun LibraryPager(
             }
             LibraryDisplayMode.ComfortableGrid -> {
                 LibraryComfortableGrid(
-                    gridState = grid,
+                    gridState = requireNotNull(grid),
                     items = items,
                     columns = columns,
                     contentPadding = contentPadding,

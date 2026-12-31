@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.glass.GlassDepth
 import eu.kanade.presentation.glass.GlassIconButton
 import eu.kanade.presentation.glass.GlassSurface
@@ -152,7 +152,7 @@ private fun LibraryHeader(
                 val count = title.numberOfManga
                 if (count != null) {
                     Text(
-                        text = stringResource(MR.strings.library_summary_synced, count),
+                        text = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.yj_titles, count),
                         color = tokens.ink3,
                         fontSize = 11.5.sp,
                         maxLines = 1,
@@ -187,6 +187,7 @@ private fun LibraryHeader(
                     )
                     DropdownMenu(
                         expanded = showMenu,
+                        offset = androidx.compose.ui.unit.DpOffset.Zero,
                         onDismissRequest = { showMenu = false },
                     ) {
                         val items = listOf(

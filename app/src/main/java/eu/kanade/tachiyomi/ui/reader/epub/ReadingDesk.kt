@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.presentation.glass.GlassChip
+import eu.kanade.presentation.glass.glassInput
+import eu.kanade.presentation.glass.glassInputColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -45,6 +47,9 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.getOrElse
+import tachiyomi.presentation.core.glass.GlassSlider
+import tachiyomi.presentation.core.glass.GlassThumb
+import tachiyomi.presentation.core.glass.glassSliderColors
 import java.util.UUID
 import eu.kanade.tachiyomi.R as AppR
 
@@ -201,9 +206,17 @@ internal class ReadingDesk(
                         Text(context.getString(AppR.string.yj_readingdesk6))
                     } else if (item != null) {
                         Text(item.loc.text.highlight ?: item.loc.title.orEmpty(), maxLines = 2)
-                        OutlinedTextField(draft, {
-                            draft = it.take(4000)
-                        }, label = { Text(context.getString(AppR.string.yj_readingdesk7)) }, maxLines = 3)
+                        OutlinedTextField(
+                            draft,
+                            {
+                                draft = it.take(4000)
+                            },
+                            label = { Text(context.getString(AppR.string.yj_readingdesk7)) },
+                            maxLines = 3,
+                            modifier = androidx.compose.ui.Modifier.glassInput(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            colors = glassInputColors(),
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GlassChip(context.getString(AppR.string.yj_readingdesk8)) {
                                 update(item.copy(note = draft))
@@ -213,7 +226,7 @@ internal class ReadingDesk(
                                 var confirm by remember(item.id) { mutableStateOf(false) }
                                 GlassChip(context.getString(AppR.string.yj_readingdesk10)) { confirm = true }
                                 if (confirm) {
-                                    androidx.compose.material3.AlertDialog(
+                                    GlassAlertDialog(
                                         onDismissRequest = { confirm = false },
                                         title = { Text(context.getString(AppR.string.yj_readingdesk11)) },
                                         text = { Text(context.getString(AppR.string.yj_readingdesk12)) },
@@ -287,11 +300,19 @@ internal class ReadingDesk(
                                 }
                             }
                             Row(Modifier.fillMaxWidth()) {
-                                OutlinedTextField(markQuery, {
-                                    markQuery = it.take(100)
-                                }, Modifier.weight(1f), label = {
-                                    Text(context.getString(AppR.string.yj_mark_filter), maxLines = 1)
-                                }, singleLine = true)
+                                OutlinedTextField(
+                                    markQuery,
+                                    {
+                                        markQuery = it.take(100)
+                                    },
+                                    Modifier.weight(1f).glassInput(),
+                                    label = {
+                                        Text(context.getString(AppR.string.yj_mark_filter), maxLines = 1)
+                                    },
+                                    singleLine = true,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                    colors = glassInputColors(),
+                                )
                                 GlassChip(context.getString(AppR.string.yj_readingdesk16)) {
                                     exporter.launch("阅界-书签与笔记.txt")
                                 }
@@ -367,7 +388,11 @@ internal class ReadingDesk(
                     }
                     if (scroll) {
                         Text("自动滚动 · ${speed.toInt()} dp/秒 · 触屏暂停")
-                        Slider(speed, changeSpeed, valueRange = 6f..90f)
+                        GlassSlider(
+                            speed,
+                            changeSpeed,
+                            valueRange = 6f..90f,
+                        )
                         GlassChip(if (stopMinutes == 0) "定时停止：关闭" else "定时停止：$stopMinutes 分钟") {
                             stopMinutes = when (stopMinutes) {
                                 0 -> 15
@@ -402,9 +427,17 @@ internal class ReadingDesk(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(query, {
-                query = it.take(100)
-            }, Modifier.weight(1f), singleLine = true, label = { Text("搜索正文") })
+            OutlinedTextField(
+                query,
+                {
+                    query = it.take(100)
+                },
+                Modifier.weight(1f).glassInput(),
+                singleLine = true,
+                label = { Text("搜索正文") },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = glassInputColors(),
+            )
             GlassChip(if (term.isNotEmpty()) "停止" else "搜索") {
                 if (term.isNotEmpty()) {
                     status = "已停止"

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -41,14 +42,16 @@ fun ModeSelectionDialog(
                 ),
             ) {
                 onUseDefault?.let {
-                    OutlinedButton(onClick = it) {
+                    GlassAction(onClick = it) {
                         Text(text = stringResource(MR.strings.action_revert_to_default))
                     }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                FilledTonalButton(
+                GlassAction(
+                    primary = true,
+
                     onClick = onApply,
                 ) {
                     Row(

@@ -99,7 +99,14 @@ fun LibraryContent(
                     LibraryPager(
                         state = pagerState,
                         mediaKey = mediaKey,
-                        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                        contentPadding = PaddingValues(
+                            bottom = contentPadding.calculateBottomPadding() +
+                                if (selection.isEmpty()) {
+                                    eu.kanade.tachiyomi.ui.home.DockClearance
+                                } else {
+                                    androidx.compose.ui.unit.Dp(0f)
+                                },
+                        ),
                         hasActiveFilters = hasActiveFilters,
                         selection = selection,
                         searchQuery = searchQuery,

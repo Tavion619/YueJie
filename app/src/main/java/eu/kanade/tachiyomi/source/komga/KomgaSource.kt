@@ -89,14 +89,14 @@ class KomgaSource(
         ListSerializer(KomgaMediaLibrary.serializer()),
     )
 
-    internal suspend fun shelfPage(page: Int, memberships: MutableMap<String, String>) =
+    internal suspend fun shelfPage(page: Int, memberships: ShelfSnapshot) =
         fetchSeries(page, null, "name,asc", memberships)
 
     private suspend fun fetchSeries(
         page: Int,
         query: String?,
         sort: String,
-        memberships: MutableMap<String, String>? = null,
+        memberships: ShelfSnapshot? = null,
     ): MangasPage {
         val url = apiUrl("api", "v1", "series") {
             addQueryParameter("page", (page - 1).coerceAtLeast(0).toString())
@@ -106,12 +106,12 @@ class KomgaSource(
             if (!query.isNullOrBlank()) addQueryParameter("search", query)
         }
         val result = apiGet(url, KomgaSeriesPageDto.serializer())
-        if (memberships != null) result.content.forEach { memberships["/api/v1/series/${it.id}"] = it.libraryId }
-        val hasNextPage = if (result.totalPages > 0) {
-            page < result.totalPages
-        } else {
-            result.content.size >= PAGE_SIZE
+        val hasNextPage = when {
+            result.totalPages > 0 -> page < result.totalPages
+            result.last != null -> !result.last
+            else -> result.content.size >= PAGE_SIZE
         }
+        memberships?.append(page, result, hasNextPage)
         return MangasPage(result.content.map { it.toSManga() }, hasNextPage)
     }
 

@@ -7,12 +7,37 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class KomgaSeriesPageDto(
-    val content: List<KomgaSeriesDto> = emptyList(),
+    val content: List<KomgaSeriesDto>,
     val totalPages: Int = 0,
-    val totalElements: Int = 0,
-    val number: Int = 0,
-    val last: Boolean = true,
+    val totalElements: Int = -1,
+    val number: Int = -1,
+    val last: Boolean? = null,
 )
+
+internal class ShelfSnapshot {
+    val memberships = mutableMapOf<String, String>()
+    val counts = mutableMapOf<String, Int>()
+    private var totals: Pair<Int, Int>? = null
+
+    fun append(page: Int, result: KomgaSeriesPageDto, more: Boolean) {
+        val current = result.totalPages to result.totalElements
+        require(totals == null || totals == current)
+        totals = current
+        require(result.number == -1 || result.number == page - 1)
+        require(result.totalPages >= 0 && result.totalElements >= -1)
+        require(result.last == null || result.last != more)
+        require(result.content.isNotEmpty() || (!more && result.totalElements == memberships.size))
+        for (series in result.content) {
+            val url = "/api/v1/series/${series.id}"
+            require(series.id.isNotBlank() && url !in memberships)
+            memberships[url] = series.libraryId
+            counts[url] = series.booksCount
+        }
+        if (result.totalElements >= 0) {
+            require(if (more) memberships.size < result.totalElements else memberships.size == result.totalElements)
+        }
+    }
+}
 
 @Serializable
 data class KomgaMediaLibrary(val id: String, val name: String)

@@ -91,6 +91,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
 
         override fun onPageScrollStateChanged(state: Int) {
             isIdle = state == ViewPager.SCROLL_STATE_IDLE
+            activity.motion.set(this@PagerViewer, !isIdle)
             // A cached destination can decode while still offscreen during a long scrub.
             if (isIdle) (currentPage as? ReaderPage)?.let(::confirmVisible)
         }
@@ -152,6 +153,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     }
 
     override fun destroy() {
+        activity.motion.set(this, false)
         super.destroy()
         scope.cancel()
     }

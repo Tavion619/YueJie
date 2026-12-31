@@ -33,12 +33,11 @@ enum class MangaCover(val ratio: Float) {
         shape: Shape = RoundedCornerShape(14.dp),
         onClick: (() -> Unit)? = null,
     ) {
-        val request = (
-            (data as? ImageRequest)?.newBuilder()
-                ?: ImageRequest.Builder(LocalContext.current).data(data)
-            )
-            .crossfade(180)
-            .build()
+        val context = LocalContext.current
+        val request = androidx.compose.runtime.remember(data, context) {
+            val builder = (data as? ImageRequest)?.newBuilder() ?: ImageRequest.Builder(context).data(data)
+            builder.crossfade(180).build()
+        }
         AsyncImage(
             model = request,
             placeholder = ColorPainter(CoverPlaceholderColor),

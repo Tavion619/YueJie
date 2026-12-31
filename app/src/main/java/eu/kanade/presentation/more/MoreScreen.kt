@@ -56,7 +56,7 @@ fun MoreScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 16.dp + eu.kanade.tachiyomi.ui.home.DockClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

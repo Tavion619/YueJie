@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -110,16 +109,9 @@ fun Modifier.topHeaderScrim(tokens: GlassTokens = LocalGlassTokens.current): Mod
             val smooth = t * t * (3f - 2f * t)
             background.copy(alpha = 1f - smooth)
         }
-    return drawBehind {
-        val height = size.height
-        if (height <= 0f) return@drawBehind
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = colors,
-                startY = 0f,
-                endY = height,
-            ),
-        )
+    return drawWithCache {
+        val brush = Brush.verticalGradient(colors, endY = size.height)
+        onDrawBehind { if (size.height > 0f) drawRect(brush) }
     }
 }
 
@@ -239,10 +231,11 @@ fun Modifier.glassPanel(
         .clip(shape)
         .background(
             Brush.verticalGradient(
-                listOf(base.copy(alpha = 0.985f * alpha), base.copy(alpha = 0.95f * alpha)),
+                listOf(base.copy(alpha = 0.94f * alpha), base.copy(alpha = 0.88f * alpha)),
             ),
             shape,
         )
+        .softGlassGlow(shape, strength = 0.52f)
         .border(1.dp, borderColor, shape)
 }
 
@@ -670,6 +663,7 @@ fun GlassSwitch(
     val tokens = LocalGlassTokens.current
     val shape = remember { ContinuousRoundedCornerShape(50) }
     var dragging by remember { mutableStateOf(false) }
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val currentChecked by rememberUpdatedState(checked)
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     val interactionSource = remember { MutableInteractionSource() }
@@ -704,15 +698,21 @@ fun GlassSwitch(
                 .size(50.dp, 30.dp)
                 .clip(shape)
                 .background(track)
-                .pointerInput(Unit) {
+                .pointerInput(layoutDirection) {
+                    var distance = 0f
                     detectHorizontalDragGestures(
-                        onDragStart = { dragging = true },
-                        onHorizontalDrag = { _, delta ->
-                            if (kotlin.math.abs(delta) > 0.5f) dragging = true
+                        onDragStart = {
+                            distance = 0f
+                            dragging = true
                         },
+                        onHorizontalDrag = { _, delta -> distance += delta },
                         onDragEnd = {
                             dragging = false
-                            currentOnCheckedChange(!currentChecked)
+                            val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                            val target = if (rtl) distance < 0f else distance > 0f
+                            if (kotlin.math.abs(distance) >= 2.dp.toPx() && target != currentChecked) {
+                                currentOnCheckedChange(target)
+                            }
                         },
                         onDragCancel = { dragging = false },
                     )
@@ -721,7 +721,10 @@ fun GlassSwitch(
             Box(
                 modifier = Modifier
                     .size(thumbSize)
-                    .offset(x = thumbOffset.dp + (30.dp - thumbSize) / 2, y = (30.dp - thumbSize) / 2)
+                    .offset {
+                        val inset = (30.dp - thumbSize) / 2
+                        androidx.compose.ui.unit.IntOffset((thumbOffset.dp + inset).roundToPx(), inset.roundToPx())
+                    }
                     .clip(CircleShape)
                     .background(Color.White)
                     .shadow(4.dp, CircleShape),
@@ -973,6 +976,71 @@ fun GlassGroupCard(
 }
 
 @Composable
+internal fun SoftLightDock(
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val tokens = LocalGlassTokens.current
+    val dark = tokens.isDark
+    val shape = remember { ContinuousRoundedCornerShape(26.dp) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) 0.97f else 1f, GlassPressSpring, label = "dockPress")
+    val click = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.clickable(source, null, role = Role.Button, onClick = onClick)
+    }
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }.shadow(
+            7.dp,
+            shape,
+            clip = false,
+            ambientColor = tokens.accent.copy(alpha = 0.18f),
+            spotColor = Color.Black.copy(alpha = 0.17f),
+        ).clip(shape).drawWithCache {
+            // Keep the center readable over artwork; let the edges pick up the page color.
+            val base = tokens.background
+            val body = Brush.verticalGradient(
+                0f to base.copy(alpha = if (dark) 0.68f else 0.61f),
+                0.45f to base.copy(alpha = if (dark) 0.87f else 0.82f),
+                1f to base.copy(alpha = if (dark) 0.74f else 0.68f),
+            )
+            val light = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = if (dark) 0.13f else 0.46f), Color.Transparent),
+                center = Offset(size.width * 0.23f, -size.height * 0.32f),
+                radius = size.width.coerceAtLeast(1f) * 0.52f,
+            )
+            val bounce = Brush.linearGradient(
+                listOf(Color.Transparent, tokens.primaryTo.copy(alpha = if (dark) 0.14f else 0.09f)),
+                start = Offset(size.width * 0.48f, 0f),
+                end = Offset(size.width, size.height),
+            )
+            onDrawBehind {
+                drawRect(body)
+                drawRect(light)
+                drawRect(bounce)
+            }
+        }.border(
+            0.8.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (dark) 0.36f else 0.88f),
+                    Color.White.copy(alpha = if (dark) 0.07f else 0.21f),
+                    tokens.primaryFrom.copy(alpha = 0.16f),
+                ),
+            ),
+            shape,
+        ).then(click),
+        content = content,
+    )
+}
+
+@Composable
 fun GlassDock(
     items: List<GlassDockItem>,
     selectedIndex: Int,
@@ -980,25 +1048,19 @@ fun GlassDock(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGlassTokens.current
-    val dockShape = remember { ContinuousRoundedCornerShape(30.dp) }
-    val lensShape = remember { ContinuousRoundedCornerShape(24.dp) }
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val dockHeight = 52.dp + 12.dp * (fontScale - 1f).coerceIn(0f, 1f)
+    val lensShape = remember { ContinuousRoundedCornerShape(22.dp) }
     if (items.isEmpty()) return
     val target = selectedIndex.coerceIn(items.indices)
     val lensIndex = animateFloatAsState(target.toFloat(), GlassLensSpring, label = "glassDockLens")
     val dockWidth = 88.dp * items.size + 10.dp
-    GlassSurface(
-        modifier = modifier
-            .width(dockWidth)
-            .height(64.dp),
-        depth = GlassDepth.STANDARD,
-        shape = dockShape,
-        fill = tokens.background.copy(alpha = 0.86f),
-    ) {
+    SoftLightDock(modifier = modifier.width(dockWidth).height(dockHeight)) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val itemWidth = (maxWidth - 10.dp).coerceAtLeast(0.dp) / items.size
             Box(
                 modifier = Modifier
-                    .padding(start = 5.dp, top = 5.dp)
+                    .padding(start = 5.dp, top = 4.dp)
                     .offset {
                         androidx.compose.ui.unit.IntOffset(
                             (
@@ -1009,9 +1071,9 @@ fun GlassDock(
                         )
                     }
                     .width(itemWidth)
-                    .height(54.dp)
+                    .height(dockHeight - 8.dp)
                     .shadow(
-                        8.dp,
+                        4.dp,
                         lensShape,
                         ambientColor = Color.Black.copy(alpha = 0.10f),
                         spotColor = Color.Black.copy(alpha = 0.12f),
@@ -1020,18 +1082,19 @@ fun GlassDock(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = if (tokens.isDark) 0.16f else 0.92f),
-                                Color.White.copy(alpha = if (tokens.isDark) 0.06f else 0.62f),
+                                Color.White.copy(alpha = if (tokens.isDark) 0.19f else 0.78f),
+                                Color.White.copy(alpha = if (tokens.isDark) 0.07f else 0.40f),
+                                tokens.primaryFrom.copy(alpha = if (tokens.isDark) 0.18f else 0.10f),
                             ),
                         ),
                     )
                     .border(
                         1.dp,
-                        Color.White.copy(alpha = if (tokens.isDark) 0.20f else 0.85f),
+                        Color.White.copy(alpha = if (tokens.isDark) 0.18f else 0.60f),
                         lensShape,
                     ),
             )
-            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 5.dp)) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 2.dp)) {
                 items.forEachIndexed { index, item ->
                     val selected = target == index
                     val tabColor = if (!selected) {
@@ -1067,7 +1130,7 @@ fun GlassDock(
                                     painter = item.icon,
                                     contentDescription = null,
                                     tint = tabColor,
-                                    modifier = Modifier.size(21.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                                 if (item.badge > 0) {
                                     GlassBadge(
@@ -1080,6 +1143,7 @@ fun GlassDock(
                                 item.label,
                                 color = tabColor,
                                 fontSize = 11.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                             )
@@ -1182,13 +1246,13 @@ fun GlassAlertDialog(
             }
             if (text != null) {
                 CompositionLocalProvider(LocalContentColor provides tokens.ink2) {
-                    Box(Modifier.padding(bottom = 18.dp)) { text() }
+                    Box(Modifier.weight(1f, fill = false).padding(bottom = 18.dp)) { text() }
                 }
             }
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 dismissButton?.invoke()
                 confirmButton()

@@ -56,6 +56,9 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.glass.GlassThumb
+import tachiyomi.presentation.core.glass.glassSkin
+import tachiyomi.presentation.core.glass.glassSliderColors
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource as controlText
@@ -115,7 +118,7 @@ fun ChapterNavigator(
     // Match with toolbar background color set in ReaderActivity
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
-        .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+        .copy(alpha = if (isSystemInDarkTheme()) 0.78f else 0.85f)
     val buttonColor = IconButtonDefaults.filledIconButtonColors(
         containerColor = backgroundColor,
         disabledContainerColor = backgroundColor,
@@ -237,13 +240,8 @@ fun HorizontalChapterNavigator(
                         onValueChange = { onPageChange(it.roundToInt()) },
                         onValueChangeFinished = onPageChangeFinished,
                         interactionSource = interactionSource,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color(0xFF6B98FF),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                            activeTickColor = Color.Transparent,
-                            inactiveTickColor = Color.Transparent,
-                        ),
+                        colors = glassSliderColors(overArtwork = true),
+                        thumb = { GlassThumb(overArtwork = true) },
                     )
 
                     Text(
@@ -327,7 +325,7 @@ fun VerticalChapterNavigator(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(backgroundColor)
+                    .glassSkin(RoundedCornerShape(24.dp), floating = true)
                     .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -341,6 +339,8 @@ fun VerticalChapterNavigator(
                     onValueChange = { onPageChange(it.roundToInt()) },
                     onValueChangeFinished = onPageChangeFinished,
                     interactionSource = interactionSource,
+                    colors = glassSliderColors(),
+                    thumb = { GlassThumb() },
                 )
 
                 Text(text = totalPages.toString())

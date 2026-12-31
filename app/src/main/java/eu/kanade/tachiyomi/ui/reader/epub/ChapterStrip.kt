@@ -12,7 +12,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Lay out the two already rendered Readium pages around one continuous vertical coordinate. */
-internal class ChapterStrip(private val root: View) {
+internal class ChapterStrip(private val root: View, private val onMotion: (Boolean) -> Unit = {}) {
+    private var inMotion = false
+    private fun moving(value: Boolean) {
+        if (inMotion == value) return
+        inMotion = value
+        onMotion(value)
+    }
     private val config = ViewConfiguration.get(root.context)
     private val scroller = OverScroller(root.context)
     private var velocity: VelocityTracker? = null
@@ -95,24 +101,26 @@ internal class ChapterStrip(private val root: View) {
     private val tick = object : Runnable {
         override fun run() {
             armed = false
-            if (!root.isAttachedToWindow || !root.hasWindowFocus()) return
+            if (!root.isAttachedToWindow || !root.hasWindowFocus()) return stop()
             val moving = scroller.computeScrollOffset()
             val now = scroller.currY
             val delta = if (moving) now - previous else 0
             previous = now
             if (carry != 0 || delta != 0) move(delta)
-            if (moving && !scroller.isFinished) schedule()
+            if (moving && !scroller.isFinished) schedule() else moving(false)
         }
     }
 
     private fun schedule() {
         if (!armed) {
+            moving(true)
             armed = true
             root.postOnAnimation(tick)
         }
     }
 
     private fun stop() {
+        moving(false)
         root.removeCallbacks(tick)
         armed = false
         scroller.forceFinished(true)

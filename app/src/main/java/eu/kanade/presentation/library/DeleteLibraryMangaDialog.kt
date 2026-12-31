@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.i18n.MR
@@ -34,12 +35,14 @@ fun DeleteLibraryMangaDialog(
     GlassAlertDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },
         confirmButton = {
-            TextButton(
+            GlassAction(
+                primary = true,
+
                 enabled = list.any { it.isChecked },
                 onClick = {
                     onDismissRequest()

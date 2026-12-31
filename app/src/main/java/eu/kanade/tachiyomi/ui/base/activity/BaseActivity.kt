@@ -15,6 +15,28 @@ open class BaseActivity :
     SecureActivityDelegate by SecureActivityDelegateImpl(),
     ThemingDelegate by ThemingDelegateImpl() {
 
+    internal val motion = MotionRate(this)
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        motion.input()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        motion.input()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) motion.reset()
+    }
+
+    override fun onPause() {
+        motion.reset()
+        super.onPause()
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val uiPreferences = newBase.appGraph.uiPreferences
         super.attachBaseContext(newBase.prepareTabletUiContext(uiPreferences))

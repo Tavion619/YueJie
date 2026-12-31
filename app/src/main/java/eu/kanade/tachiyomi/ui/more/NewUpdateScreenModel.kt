@@ -20,10 +20,10 @@ import eu.kanade.tachiyomi.network.ProgressListener
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
 import eu.kanade.tachiyomi.util.storage.getUriCompat
-import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -121,7 +121,25 @@ class NewUpdateScreenModel(
         }
 
         val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
-        response.use { it.body.source().saveTo(apkFile) }
+        response.use {
+            val length = it.body.contentLength()
+            check(length <= 256L * 1024 * 1024)
+            it.body.byteStream().use { input ->
+                apkFile.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(65536)
+                    var received = 0L
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        received += count
+                        check(received <= 256L * 1024 * 1024)
+                        output.write(buffer, 0, count)
+                    }
+                    check(received > 0 && (length < 0 || length == received))
+                }
+            }
+        }
         val sums = downloadLink.substringBeforeLast('/') + "/SHA256SUMS"
         val name = downloadLink.substringAfterLast('/')
         val expected = network.client.newCall(GET(sums)).awaitSuccess().use { result ->

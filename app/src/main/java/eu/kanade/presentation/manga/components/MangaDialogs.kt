@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.glass.GlassAction
 import eu.kanade.presentation.glass.GlassAlertDialog
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import kotlinx.datetime.TimeZone
@@ -40,12 +41,14 @@ fun DeleteChaptersDialog(
     GlassAlertDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },
         confirmButton = {
-            TextButton(
+            GlassAction(
+                primary = true,
+
                 onClick = {
                     onDismissRequest()
                     onConfirm()
@@ -137,15 +140,18 @@ fun SetIntervalDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            GlassAction(onClick = onDismissRequest) {
                 Text(text = stringResource(MR.strings.action_cancel))
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onValueChanged?.invoke(selectedInterval)
-                onDismissRequest()
-            }) {
+            GlassAction(
+                primary = true,
+                onClick = {
+                    onValueChanged?.invoke(selectedInterval)
+                    onDismissRequest()
+                },
+            ) {
                 Text(text = stringResource(MR.strings.action_ok))
             }
         },
